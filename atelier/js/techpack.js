@@ -32,7 +32,30 @@
 
   const sizesOf = (t) => t.sizes.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 8);
 
+  /* garments drawn from the Library on a page (they carry real measurements) */
+  const garmentsOn = (pg) => pg.objects.filter((o) => o.type === 'group' && o.garment && Templates.get(o.garment.tpl));
+
+  /* fill the points-of-measure table from a garment, graded across the chosen sizes */
+  function fillFromGarment(t, g) {
+    const G = g.garment;
+    let sizes = sizesOf(t).filter((z) => Templates.SIZES.includes(z.toUpperCase())).map((z) => z.toUpperCase());
+    if (!sizes.length) {
+      const i = Templates.SIZES.indexOf(G.size);
+      sizes = Templates.SIZES.slice(Math.max(0, i - 2), Math.max(0, i - 2) + 5);
+    }
+    t.sizes = sizes.join(', ');
+    const rows = Templates.chart(G, sizes) || [];
+    const inch = t.unit === 'in';
+    t.rows = rows.map((r) => [r.label, ...r.values.map((v) => (v == null ? '' : String(Templates.toUnits(v, t.unit)))), inch ? '0.5' : '1']);
+    const tpl = Templates.get(G.tpl);
+    if (!t.category && tpl) t.category = `${{ women: 'Womenswear', men: 'Menswear', unisex: 'Unisex' }[G.fit]} · ${tpl.cat}`;
+    const mats = [...new Set(App.usedFabrics(App.page()).filter((f) => f.material).map((f) => Fabrics.material(f.material)).filter(Boolean))];
+    if (!t.description && tpl) t.description = `${tpl.name}${mats.length ? ' in ' + mats.map((m) => m.name.toLowerCase()).join(' and ') : ''}. Base size ${G.size}.`;
+    if (!t.notes && mats.length) t.notes = mats.map((m) => `${m.name}: ${m.fibre}, ${m.weight}. Care: ${m.care}.`).join('\n');
+  }
+
   function formHTML(t) {
+    const gs = garmentsOn(App.page());
     const sizes = sizesOf(t);
     const f = (k, label, ph = '') => `<label>${label}<input data-tp="${k}" value="${esc(t[k] || '')}" placeholder="${esc(ph)}"></label>`;
     const ta = (k, label, ph = '') => `<label class="full">${label}<textarea data-tp="${k}" rows="3" placeholder="${esc(ph)}">${esc(t[k] || '')}</textarea></label>`;
@@ -43,6 +66,7 @@
       ${ta('notes', 'Construction notes', 'Twin-needle topstitch at hem and sleeve 2cm…')}
       <div class="grid2">${f('sizes', 'Sizes (comma separated)')}<label>Unit<select data-tp="unit">${['cm', 'in'].map((u) => `<option ${t.unit === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label></div>
       <h5>Points of measure</h5>
+      ${gs.length ? `<div class="row tp-fill"><select id="tpGarment">${gs.map((g, i) => `<option value="${i}">${esc(g.name)}</option>`).join('')}</select><button class="mini accent" data-fillg>Fill from garment</button></div>` : '<p class="muted">Tip: add a garment from the Library and its real measurements can fill this table for every size.</p>'}
       <div class="tp-table-wrap"><table class="tp-table"><thead><tr><th>Point of measure</th>${sizes.map((s) => `<th>${esc(s)}</th>`).join('')}<th>Tol ±</th><th></th></tr></thead><tbody>
       ${t.rows
         .map(
@@ -162,7 +186,8 @@
         x.fillText(f.name, RX + 46, y + 10, RW - 46);
         x.fillStyle = '#7a7a86';
         x.font = `400 11px ${SANS}`;
-        x.fillText((Fabrics.kinds[f.kind] || {}).label || '', RX + 46, y + 25, RW - 46);
+        const mat = f.material && Fabrics.material(f.material);
+        x.fillText(mat ? `${mat.fibre} · ${mat.weight}` : (Fabrics.kinds[f.kind] || {}).label || '', RX + 46, y + 25, RW - 46);
         y += 42;
       }
       y += 4;
@@ -299,6 +324,10 @@
       form.addEventListener('click', (e) => {
         const b = e.target.closest('button');
         if (!b) return;
+        if (b.hasAttribute('data-fillg')) {
+          const g = garmentsOn(pg)[+$('#tpGarment', w).value];
+          if (g) fillFromGarment(t, g);
+        }
         if (b.hasAttribute('data-addrow')) t.rows.push(['', ...sizesOf(t).map(() => ''), '1']);
         if (b.dataset.delrow != null) t.rows.splice(+b.dataset.delrow, 1);
         form.innerHTML = formHTML(t);

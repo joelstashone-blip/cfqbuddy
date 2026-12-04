@@ -18,6 +18,9 @@
     brush: { preset: 'ink', size: 3, smoothing: 3, opacity: 1, fill: false },
     textStyle: { font: "'Didot', 'Bodoni 72', Georgia, serif", size: 36, weight: 400 },
     symmetry: false,
+    showDims: true,
+    lib: { fit: 'women', size: 'M', q: '' },
+    ruler: null,
     grid: false,
     snap: false,
     gridSize: 20,
@@ -45,6 +48,7 @@
     swatches: SWATCHES.slice(),
     fabrics: Fabrics.defaults(),
     assets: {},
+    units: 'cm',
   });
   const page = (App.page = () => S.doc.pages[S.doc.active]);
 
@@ -66,12 +70,12 @@
     return r;
   });
   const obj = (App.obj = (id) => (find(id) || {}).o);
-  const worldOf = (App.worldOf = (id) => {
+  const worldOf = (App.worldOf = (id, pg = page()) => {
     const chain = [];
-    let f = find(id);
+    let f = find(id, pg);
     while (f) {
       chain.unshift(f.o);
-      f = f.parent ? find(f.parent.id) : null;
+      f = f.parent ? find(f.parent.id, pg) : null;
     }
     return chain.reduce((m, o) => M.mul(m, o.m), M.id());
   });
@@ -97,7 +101,7 @@
 
   /* ================= history ================= */
   const H = { stack: [], idx: -1 };
-  const snap = () => JSON.stringify({ pages: S.doc.pages, fabrics: S.doc.fabrics, swatches: S.doc.swatches, active: S.doc.active, name: S.doc.name });
+  const snap = () => JSON.stringify({ pages: S.doc.pages, fabrics: S.doc.fabrics, swatches: S.doc.swatches, active: S.doc.active, name: S.doc.name, units: S.doc.units });
   App.resetHistory = () => {
     H.stack = [snap()];
     H.idx = 0;
@@ -146,6 +150,7 @@
     d.fabrics = d.fabrics || Fabrics.defaults();
     d.swatches = d.swatches || SWATCHES.slice();
     d.active = A.clamp(d.active || 0, 0, d.pages.length - 1);
+    d.units = d.units || 'cm';
     S.doc = d;
     S.sel = [];
     S.filePath = filePath;
@@ -257,13 +262,14 @@
     return { defs: defsSVG(defs, pre), body };
   };
 
-  App.pageSVG = (pg = page(), { background = true } = {}) => {
+  App.pageSVG = (pg = page(), { background = true, dims = false } = {}) => {
     const { defs, body } = App.objectsSVG(pg.objects, { exp: true, pre: 'x' });
     return (
       `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${pg.width}" height="${pg.height}" viewBox="0 0 ${pg.width} ${pg.height}">` +
       `<defs>${defs}</defs>` +
       (background ? `<rect width="${pg.width}" height="${pg.height}" fill="${pg.background}"/>` : '') +
       body +
+      (dims ? App.dimsSVG(pg, 1) : '') +
       '</svg>'
     );
   };
@@ -286,6 +292,7 @@
     guides.innerHTML = S.symmetry
       ? `<line x1="${pg.width / 2}" y1="-20" x2="${pg.width / 2}" y2="${pg.height + 20}" stroke="#e0457b" stroke-width="${1 / S.zoom}" stroke-dasharray="${6 / S.zoom} ${4 / S.zoom}"/>`
       : '';
+    $('#dims').innerHTML = S.showDims ? App.dimsSVG(pg, 1 / S.zoom) : '';
     renderOverlay();
     UI.statusZoom();
   };
@@ -400,6 +407,15 @@
         h += `<polyline points="${mp.map((p) => `${p.x},${p.y}`).join(' ')}" fill="none" stroke="${S.style.stroke.color}" stroke-opacity="${S.brush.opacity * 0.6}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
       }
     }
+    if (S.ruler && S.tool === 'ruler') {
+      const a = toScreen(S.ruler.a), b = toScreen(S.ruler.b);
+      const r = App.realDist(S.ruler.a, S.ruler.b);
+      const L = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / L * 6, ny = (b.x - a.x) / L * 6;
+      const txt = r ? `${Templates.fmt(r.cm, S.doc.units)}  ·  ${r.src}` : `${Math.round(L / S.zoom)} px — add a garment or croquis to set a real scale`;
+      h += `<path class="ov-ruler" d="M${a.x} ${a.y}L${b.x} ${b.y}M${a.x - nx} ${a.y - ny}L${a.x + nx} ${a.y + ny}M${b.x - nx} ${b.y - ny}L${b.x + nx} ${b.y + ny}"/>`;
+      const tw = txt.length * 6.6 + 14;
+      h += `<rect class="ov-rlab" x="${b.x + 10}" y="${b.y - 12}" width="${tw}" height="22" rx="6"/><text class="ov-rtxt" x="${b.x + 17}" y="${b.y + 3}">${A.esc(txt)}</text>`;
+    }
     if (d && d.kind === 'marquee') {
       const a = toScreen(d.p0), b = toScreen(d.p);
       h += `<rect class="ov-marquee" x="${Math.min(a.x, b.x)}" y="${Math.min(a.y, b.y)}" width="${Math.abs(b.x - a.x)}" height="${Math.abs(b.y - a.y)}"/>`;
@@ -507,7 +523,7 @@
     stage.innerHTML =
       '<defs><pattern id="gridPat" patternUnits="userSpaceOnUse" width="20" height="20"><path id="gridPath" fill="none" stroke="#000" stroke-opacity=".09"/></pattern>' +
       '<filter id="pgShadow" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="3" stdDeviation="8" flood-opacity=".35"/></filter></defs>' +
-      '<g id="vp"><rect id="pageBg" filter="url(#pgShadow)"/><g id="content"></g><rect id="gridR" fill="url(#gridPat)" pointer-events="none"/><g id="guides" pointer-events="none"></g></g><g id="overlay"></g>';
+      '<g id="vp"><rect id="pageBg" filter="url(#pgShadow)"/><g id="content"></g><rect id="gridR" fill="url(#gridPat)" pointer-events="none"/><g id="guides" pointer-events="none"></g><g id="dims" pointer-events="none"></g></g><g id="overlay"></g>';
     vp = $('#vp');
     content = $('#content');
     overlay = $('#overlay');
@@ -569,6 +585,12 @@
     if (tool === 'pen') return downPen(e, p);
     if (tool === 'brush') {
       S.drag = { kind: 'brush', pts: [p] };
+      return;
+    }
+    if (tool === 'ruler') {
+      S.ruler = { a: p, b: p };
+      S.drag = { kind: 'ruler' };
+      renderOverlay();
       return;
     }
     if (tool === 'rect' || tool === 'ellipse' || tool === 'line') {
@@ -845,6 +867,16 @@
       App.render();
       return;
     }
+    if (d.kind === 'ruler') {
+      let q = p;
+      if (e.shiftKey) {
+        const a = S.ruler.a, ang = Math.round(Math.atan2(p.y - a.y, p.x - a.x) / (Math.PI / 4)) * (Math.PI / 4), L = Math.hypot(p.x - a.x, p.y - a.y);
+        q = { x: a.x + Math.cos(ang) * L, y: a.y + Math.sin(ang) * L };
+      }
+      S.ruler.b = q;
+      renderOverlay();
+      return;
+    }
     if (d.kind === 'brush') {
       const last = d.pts[d.pts.length - 1];
       if (Math.hypot(p.x - last.x, p.y - last.y) * S.zoom > 1.5) d.pts.push(p);
@@ -943,6 +975,7 @@
       return;
     }
     if (d.kind === 'brush') return finishBrush(d.pts);
+    if (d.kind === 'ruler') return renderOverlay();
     if (d.kind === 'create') {
       const o = d.o;
       if (!d.moved || (o.type === 'rect' && o.w < 2 && o.h < 2) || (o.type === 'ellipse' && o.rx < 1 && o.ry < 1) || (o.type === 'path' && Math.hypot(o.nodes[1].x, o.nodes[1].y) < 2)) {
@@ -1337,13 +1370,21 @@
   };
 
   /* ================= templates & images ================= */
-  App.insertTemplate = (tid) => {
-    const t = Templates.list.find((x) => x.id === tid);
+  const FIT_LABEL = { women: 'womenswear', men: 'menswear', unisex: 'unisex' };
+  App.insertTemplate = (tid, fit = 'unisex', size = 'M') => {
+    const t = Templates.get(tid);
     if (!t) return;
     const pg = page();
-    const kids = t.build();
+    const { kids, meta } = Templates.build(t, fit, size);
     const b = Templates.bounds(kids);
-    const s = Math.min((pg.width * (t.croquis ? 0.8 : 0.7)) / b.w, (pg.height * (t.croquis ? 0.88 : 0.62)) / b.h);
+    const fitS = t.croquis ? (pg.height * 0.9) / b.h : Math.min((pg.width * 0.72) / b.w, (pg.height * 0.66) / b.h);
+    let s = pg.pxPerCm || fitS;
+    let note = '';
+    if (pg.pxPerCm && (b.w * s > pg.width * 1.05 || b.h * s > pg.height * 1.02)) {
+      s = fitS;
+      note = ' It was too big for this page at the page scale, so it is drawn smaller — its measurements are still exact.';
+    }
+    if (!pg.pxPerCm) pg.pxPerCm = s;
     Templates.scaleObjs(kids, s);
     const g = A.newObj('group', { name: t.name, children: kids, fill: undefined, stroke: undefined });
     g.m = M.translate(pg.width / 2 - (b.x + b.w / 2) * s, pg.height / 2 - (b.y + b.h / 2) * s);
@@ -1351,11 +1392,142 @@
       g.locked = true;
       g.opacity = 0.75;
       g.name = t.name + ' (locked guide)';
+      g.figure = { heightCm: b.h, cm: 1 / s };
       App.add(g, false, 0);
       S.sel = [];
-      UI.toast('Croquis added as a locked guide layer — draw your garment on top. Unlock it in Layers.');
-    } else App.add(g);
+      UI.toast('Croquis added to scale as a locked guide layer — draw on top. Unlock it in Layers.' + note);
+    } else {
+      g.garment = { ...meta, cm: 1 / s };
+      g.name = `${t.name} — ${FIT_LABEL[fit]} ${size}`;
+      App.add(g);
+      if (note) UI.toast(t.name + ' added.' + note);
+    }
     App.commit();
+  };
+
+  /* rebuild a garment from its measurements, keeping colours, fabrics and ids of matching pieces */
+  App.regenGarment = (g) => {
+    const G = g.garment, t = G && Templates.get(G.tpl);
+    if (!t) return;
+    const r = Templates.build(t, G.fit, G.size, G.adj || {});
+    Templates.scaleObjs(r.kids, 1 / G.cm);
+    const old = {}, c1 = {}, c2 = {};
+    g.children.forEach((c) => (old[c.name + '#' + (c1[c.name] = (c1[c.name] ?? -1) + 1)] = c));
+    r.kids.forEach((c) => {
+      const o = old[c.name + '#' + (c2[c.name] = (c2[c.name] ?? -1) + 1)];
+      if (!o) return;
+      for (const f of ['fill', 'stroke', 'opacity', 'blend', 'fx', 'visible', 'locked']) if (o[f] !== undefined) c[f] = A.clone(o[f]);
+      c.id = o.id;
+    });
+    g.children = r.kids;
+    Object.assign(G, { n: r.meta.n, idx: r.meta.idx, poms: r.meta.poms, params: r.meta.params });
+    g.name = `${t.name} — ${FIT_LABEL[G.fit]} ${G.size}`;
+  };
+  App.garmentOf = (id) => {
+    let f = find(id);
+    while (f) {
+      if (f.o.garment) return f.o;
+      f = f.parent ? find(f.parent.id) : null;
+    }
+    return null;
+  };
+  App.measure = (g) => Templates.measure(g.children, g.garment, g.garment.cm);
+
+  /* set one measurement (cm) by solving for the garment parameter that produces it */
+  App.setMeasure = (g, i, target) => {
+    const G = g.garment, t = Templates.get(G.tpl);
+    const m0 = App.measure(g)[i];
+    if (!t || !m0 || !m0.param || !(target > 0)) return false;
+    const key = m0.param;
+    const val = (x) => {
+      const r = Templates.build(t, G.fit, G.size, { ...(G.adj || {}), [key]: x });
+      const m = Templates.measure(r.kids, r.meta, 1)[i];
+      return m ? m.value : NaN;
+    };
+    let x0 = (G.adj || {})[key] || 0, f0 = val(x0) - target;
+    let x1 = x0 - f0, f1 = val(x1) - target;
+    for (let k = 0; k < 6 && Math.abs(f1) > 0.02; k++) {
+      const d = f1 - f0;
+      const x2 = Math.abs(d) < 1e-9 ? x1 - f1 : x1 - (f1 * (x1 - x0)) / d;
+      x0 = x1; f0 = f1; x1 = x2; f1 = val(x1) - target;
+    }
+    if (!isFinite(f1)) return false;
+    G.adj = { ...(G.adj || {}), [key]: Math.round(x1 * 100) / 100 };
+    App.regenGarment(g);
+    return true;
+  };
+
+  /* fill a selection with a material fabric: only cloth pieces, never buttons, eyelets or dark trims */
+  App.applyMaterial = (objs, fill) => {
+    const go = (o) => {
+      if (o.type === 'group') return o.children.forEach(go);
+      if (o.type === 'image' || o.type === 'text' || (o.type === 'path' && !o.closed)) return;
+      if (/^(Button|Eyelet|Aglet|Zip pull|Snap)/.test(o.name || '')) return;
+      const f = o.fill;
+      if (!f || f.type === 'none') return;
+      if (f.type === 'solid' && f.color.toLowerCase() === '#1a1a1a' && o.type === 'ellipse') return;
+      o.fill = A.clone(fill);
+    };
+    objs.forEach((o) => (o.type === 'group' ? go(o) : o.type === 'image' || o.type === 'text' ? null : (o.fill = A.clone(fill))));
+  };
+
+  /* ---------- dimension lines ---------- */
+  App.dimsSVG = (pg = page(), k = 1) => {
+    let out = '';
+    const units = S.doc.units || 'cm';
+    const C = '#e0457b';
+    walk(pg.objects, (o) => {
+      if (o.type !== 'group' || !o.garment || !o.visible) return;
+      const W = worldOf(o.id, pg);
+      const ms = Templates.measure(o.children, o.garment, o.garment.cm);
+      const placed = [];
+      ms.forEach((m) => {
+        let p1, p2;
+        if (m.axis === 'x') { p1 = { x: m.a.x, y: m.a.y }; p2 = { x: m.b.x, y: m.a.y }; }
+        else if (m.axis === 'y') { p1 = { x: m.a.x, y: m.a.y }; p2 = { x: m.a.x, y: m.b.y }; }
+        else { p1 = m.a; p2 = m.b; }
+        const a = M.apply(W, p1), b = M.apply(W, p2);
+        const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const nx = -(b.y - a.y) / L, ny = (b.x - a.x) / L, t = 4 * k;
+        out += `<path d="M${a.x} ${a.y}L${b.x} ${b.y}M${a.x - nx * t} ${a.y - ny * t}L${a.x + nx * t} ${a.y + ny * t}M${b.x - nx * t} ${b.y - ny * t}L${b.x + nx * t} ${b.y + ny * t}" stroke="${C}" stroke-width="${1.2 * k}" fill="none"/>`;
+        const txt = `${m.label.replace(/ \(.*\)$/, '')} ${Templates.fmt(m.value, units)}`;
+        const fs = 10 * k, tw = txt.length * fs * 0.54 + 6 * k, th = fs * 1.5;
+        let cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+        if (m.axis === 'y') cx += tw / 2 + 3 * k;
+        else cy -= fs * 0.9;
+        // nudge the label until it clears the ones already placed
+        const hit = (x, y) => placed.some((r) => Math.abs(r.x - x) < (r.w + tw) / 2 + 2 * k && Math.abs(r.y - y) < (r.h + th) / 2 + 1 * k);
+        const steps = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, 6];
+        for (const s of steps) {
+          const x = m.axis === 'y' ? cx : cx, y = cy + s * (th + 2 * k);
+          if (!hit(x, y)) { cy = y; break; }
+        }
+        placed.push({ x: cx, y: cy, w: tw, h: th });
+        out += `<rect x="${cx - tw / 2}" y="${cy - fs * 0.75}" width="${tw}" height="${fs * 1.5}" rx="${3 * k}" fill="#fff" fill-opacity=".92" stroke="${C}" stroke-width="${0.6 * k}"/>`;
+        out += `<text x="${cx}" y="${cy + fs * 0.36}" font-family="-apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="${fs}" font-weight="600" fill="${C}" text-anchor="middle">${A.esc(txt)}</text>`;
+      });
+    });
+    return out;
+  };
+
+  /* ---------- real-world distance between two page points ---------- */
+  App.realDist = (a, b) => {
+    const pg = page();
+    let g = null;
+    walk(pg.objects, (o) => {
+      if (o.type === 'group' && (o.garment || o.figure) && o.visible) {
+        const wb = worldBox(o.id);
+        if (wb && a.x >= wb.x && a.x <= wb.x + wb.w && a.y >= wb.y && a.y <= wb.y + wb.h) g = o;
+      }
+    });
+    if (g) {
+      const inv = M.inv(worldOf(g.id));
+      const la = M.apply(inv, a), lb = M.apply(inv, b);
+      const cm = (g.garment || g.figure).cm;
+      return { cm: Math.hypot(lb.x - la.x, lb.y - la.y) * cm, src: g.name.split(' — ')[0] };
+    }
+    if (pg.pxPerCm) return { cm: Math.hypot(b.x - a.x, b.y - a.y) / pg.pxPerCm, src: 'page scale' };
+    return null;
   };
 
   App.placeImage = async (dataURL, at) => {
@@ -1437,8 +1609,8 @@
   };
 
   /* ================= raster export ================= */
-  App.rasterize = async (pg, scale = 2, { transparent = false, bg } = {}) => {
-    const svg = App.pageSVG(pg, { background: !transparent });
+  App.rasterize = async (pg, scale = 2, { transparent = false, bg, dims = false } = {}) => {
+    const svg = App.pageSVG(pg, { background: !transparent, dims });
     const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
     try {
       const img = await A.loadImage(url);

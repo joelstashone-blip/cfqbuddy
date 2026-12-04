@@ -47,6 +47,7 @@
     distH: ic('<path d="M3 3v14M17 3v14"/><rect x="8" y="6" width="4" height="8" rx="1"/>'),
     distV: ic('<path d="M3 3h14M3 17h14"/><rect x="6" y="8" width="8" height="4" rx="1"/>'),
     swap: ic('<path d="M6 4h7a3 3 0 013 3v4M14 9l2 2 2-2M4 14h0"/>'),
+    ruler: ic('<path d="M2.5 13.5l11-11 4 4-11 11z"/><path d="M6 10l1.5 1.5M8.5 7.5l1.5 1.5M11 5l1.5 1.5"/>'),
     install: ic('<path d="M10 3v9M6 8l4 4 4-4M4 15h12"/>'),
   };
 
@@ -70,6 +71,7 @@
     ['text', 'Type', 'T'],
     ['bucket', 'Fill bucket — paint colour or fabric', 'K'],
     ['eyedropper', 'Eyedropper', 'I'],
+    ['ruler', 'Measuring tape', 'U'],
     ['hand', 'Hand', 'H'],
     ['zoom', 'Zoom', 'Z'],
   ];
@@ -84,6 +86,7 @@
     text: 'Click to type · click existing text to edit · Esc to finish',
     bucket: 'Click any shape to fill it with the current fill — pick a colour or a fabric first',
     eyedropper: 'Click a shape to copy its fill and stroke · with something selected, the selection takes the style',
+    ruler: 'Drag to measure in real centimetres or inches — over a garment or croquis it uses that piece’s true scale · Shift snaps to 45°',
     hand: 'Drag to move around · hold Space with any tool',
     zoom: 'Click to zoom in · Alt-click to zoom out · pinch or ⌘-scroll anywhere',
   };
@@ -187,6 +190,8 @@
       ['Show grid', 'grid', CMD + "'", () => S.grid],
       ['Snap to grid', 'snap', SH + CMD + "'", () => S.snap],
       ['Symmetry drawing', 'symmetry', 'M', () => S.symmetry],
+      ['Show measurements', 'dims', SH + 'M', () => S.showDims],
+      ['Inches', 'units', '', () => S.doc.units === 'in'],
     ]],
     ['Help', [
       ['Keyboard shortcuts', 'shortcuts', '?'],
@@ -237,6 +242,8 @@
       actual: () => App.setZoom(1),
       grid: () => { S.grid = !S.grid; App.render(); buildOptions(); },
       snap: () => { S.snap = !S.snap; buildOptions(); UI.toast(S.snap ? 'Snap to grid on' : 'Snap to grid off'); },
+      dims: () => { S.showDims = !S.showDims; App.render(); buildOptions(); },
+      units: () => { S.doc.units = S.doc.units === 'in' ? 'cm' : 'in'; App.commit(); buildOptions(); },
       symmetry: () => { S.symmetry = !S.symmetry; App.render(); buildOptions(); buildToolbar(); UI.toast(S.symmetry ? 'Symmetry on — drawing is mirrored across the page centre' : 'Symmetry off'); },
       shortcuts: shortcutsDialog,
       welcome: welcomeDialog,
@@ -396,6 +403,8 @@
       h += `<select data-st="dash">${DASHES.map(([v, n]) => `<option value="${v}" ${S.style.stroke.dash === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
     }
     h += `<span class="hint">${HINTS[t] || ''}</span><span class="grow"></span>`;
+    h += `<button class="pill${S.showDims ? ' on accent' : ''}" data-cmd="dims" title="Show real measurements on garments (${SH}M)">Measurements</button>`;
+    h += `<div class="seg units" title="Units"><button data-units="cm" class="${S.doc.units !== 'in' ? 'on' : ''}">cm</button><button data-units="in" class="${S.doc.units === 'in' ? 'on' : ''}">in</button></div>`;
     h += `<button class="pill${S.grid ? ' on' : ''}" data-cmd="grid" title="Grid (${CMD}')">Grid</button>`;
     h += `<button class="pill${S.snap ? ' on' : ''}" data-cmd="snap" title="Snap to grid">Snap</button>`;
     h += `<button class="pill${S.symmetry ? ' on accent' : ''}" data-cmd="symmetry" title="Symmetry (M)">Symmetry</button>`;
@@ -420,6 +429,7 @@
         buildOptions();
       }
       if (b.dataset.cmd) UI.cmd(b.dataset.cmd);
+      if (b.dataset.units) { S.doc.units = b.dataset.units; App.commit(); buildOptions(); }
     });
     ob.addEventListener('input', (e) => {
       const el = e.target;
@@ -462,6 +472,62 @@
     return h;
   }
 
+  /* ---------- garment measurements ---------- */
+  function garmentSection(g) {
+    const G = g.garment, u = S.doc.units || 'cm';
+    const t = Templates.get(G.tpl);
+    const ms = App.measure(g);
+    const b = Templates.bounds(g.children);
+    const rows = ms
+      .map((m, i) => `<label class="pom${m.param ? '' : ' ro'}" title="${esc(m.label)}${m.param ? '' : ' (follows the other measurements)'}"><span>${esc(m.label)}</span><input type="number" step="${u === 'in' ? 0.25 : 0.5}" min="0" data-pom="${i}" value="${Templates.toUnits(m.value, u)}" ${m.param ? '' : 'readonly'}><em>${u}</em></label>`)
+      .join('');
+    return propsSection(
+      'Garment & measurements',
+      `<p class="muted gname">${esc(t ? t.name : G.tpl)} · ${esc(t ? t.cat : '')}</p>
+      <div class="seg full">${Templates.FITS.map(([k, n]) => `<button data-gfit="${k}" class="${G.fit === k ? 'on' : ''}" title="${n}">${n.replace('swear', '')}</button>`).join('')}</div>
+      <div class="row"><label>Size <select data-gsize>${Templates.SIZES.map((z) => `<option ${z === G.size ? 'selected' : ''}>${z}</option>`).join('')}</select></label>
+        <div class="seg units">${['cm', 'in'].map((k) => `<button data-units="${k}" class="${u === k ? 'on' : ''}">${k}</button>`).join('')}</div></div>
+      <div class="poms">${rows || '<p class="muted">Measurements are unavailable because the outline was edited by hand. Press Reset to rebuild it.</p>'}</div>
+      <p class="muted realsize">Real size: ${Templates.fmt(b.w * G.cm, u)} wide × ${Templates.fmt(b.h * G.cm, u)} long</p>
+      <div class="row wrap"><label class="chk"><input type="checkbox" data-showdims ${S.showDims ? 'checked' : ''}> Show on canvas</label>
+        <button class="mini" data-action="gReset" title="Back to the standard ${esc(G.size)} measurements">Reset</button><button class="mini" data-action="gChart">Size chart</button></div>`
+    );
+  }
+
+  /* ---------- material & colour ---------- */
+  panelState.mat = { id: 'cotton-jersey', color: '#26385e', print: 'none', pc: '#f4efe6' };
+  function materialSection(sel) {
+    const leaf = firstLeaf(sel[0]) || sel[0];
+    const fab = leaf.fill && leaf.fill.type === 'fabric' ? S.doc.fabrics.find((f) => f.id === leaf.fill.fabric) : null;
+    const st = panelState.mat;
+    if (fab && fab.material && Fabrics.material(fab.material)) {
+      const m = Fabrics.material(fab.material);
+      Object.assign(st, { id: m.id, color: fab.colors[0], print: fab.kind === m.tex ? 'none' : fab.kind, pc: fab.kind === m.tex ? st.pc : fab.colors[1] });
+    } else if (leaf.fill && leaf.fill.type === 'solid') st.color = leaf.fill.color;
+    if (!Fabrics.material(st.id)) st.id = Fabrics.materials[0].id;
+    const m = Fabrics.material(st.id);
+    const cats = [...new Set(Fabrics.materials.map((x) => x.cat))];
+    const prints = Object.entries(Fabrics.kinds).filter(([k, v]) => !v.texture && k !== 'image');
+    const on = !!(fab && fab.material);
+    return propsSection(
+      'Material & colour',
+      `<select class="full" data-mat="id">${cats.map((c) => `<optgroup label="${c}">${Fabrics.materials.filter((x) => x.cat === c).map((x) => `<option value="${x.id}" ${x.id === st.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select>
+      <div class="row"><input type="color" data-mat="color" value="${st.color}"><span class="muted">${esc(Fabrics.colorName(st.color))}</span></div>
+      <div class="swatches mini">${S.doc.swatches.map((c) => `<button class="sw" style="background:${c}" data-matsw="${c}" title="${c}"></button>`).join('')}</div>
+      <div class="row"><label>Print <select data-mat="print"><option value="none">Plain (no print)</option>${prints.map(([k, v]) => `<option value="${k}" ${k === st.print ? 'selected' : ''}>${v.label}</option>`).join('')}</select></label>
+        ${st.print !== 'none' ? `<input type="color" data-mat="pc" value="${st.pc}" title="Print colour">` : ''}</div>
+      ${on ? '' : '<button class="mini accent full" data-action="applyMat">Apply this material</button>'}
+      <dl class="matinfo"><dt>Fibre</dt><dd>${esc(m.fibre)}</dd><dt>Weight</dt><dd>${esc(m.weight)}</dd><dt>Stretch</dt><dd>${esc(m.stretch)}</dd><dt>Drape</dt><dd>${esc(m.drape)}</dd><dt>Finish</dt><dd>${esc(m.sheen)}</dd><dt>Care</dt><dd>${esc(m.care)}</dd><dt>Used for</dt><dd>${esc(m.uses)}</dd></dl>`
+    );
+  }
+  function applyMat() {
+    const st = panelState.mat;
+    const f = Fabrics.forMaterial(S.doc, st.id, st.color, st.print, st.pc);
+    App.applyMaterial(App.selObjs(), { type: 'fabric', fabric: f.id });
+    panelState.fabric = f.id;
+    App.commit();
+  }
+
   function buildProps() {
     const el = $('#props');
     const sel = App.selObjs();
@@ -475,6 +541,13 @@
           <label class="full">Size <select data-page="preset"><option value="-1">Custom</option>${PAGE_SIZES.map(([n, w, h], i) => `<option value="${i}" ${i === sizeIdx ? 'selected' : ''}>${n} (${w}×${h})</option>`).join('')}</select></label>
           <div class="row"><label>W <input type="number" data-page="width" value="${pg.width}"></label><label>H <input type="number" data-page="height" value="${pg.height}"></label></div>
           <div class="row"><label>Background</label><input type="color" data-page="background" value="${pg.background}"></div>`
+        ) +
+        propsSection(
+          'Measurements',
+          `<div class="row"><label>Units <select data-docunits><option value="cm" ${S.doc.units !== 'in' ? 'selected' : ''}>Centimetres</option><option value="in" ${S.doc.units === 'in' ? 'selected' : ''}>Inches</option></select></label></div>
+          <div class="row"><label>Page scale: 1 cm = <input type="number" min="0.1" step="0.1" data-page="pxPerCm" value="${pg.pxPerCm ? num(pg.pxPerCm) : ''}" placeholder="auto"> px</label></div>
+          <label class="chk"><input type="checkbox" data-showdims ${S.showDims ? 'checked' : ''}> Show measurements on garments</label>
+          <p class="muted">The page scale is set by the first garment or croquis you add, so new garments arrive at matching real sizes. Use the Ruler (U) to measure anything.</p>`
         ) +
         propsSection(
           'New shapes use',
@@ -504,6 +577,10 @@
          .map(([a, i]) => `<button class="icon" data-align="${a}" title="${one ? 'Align to page: ' : 'Align: '}${a}">${ICONS[i]}</button>`)
          .join('')}</div>`
     );
+    const g = one ? App.garmentOf(o.id) : null;
+    if (g) h += garmentSection(g);
+    else if (pg.pxPerCm && wb.w) h += `<section class="ps"><p class="muted realsize">Real size ≈ ${Templates.fmt(wb.w / pg.pxPerCm, S.doc.units)} × ${Templates.fmt(wb.h / pg.pxPerCm, S.doc.units)} at page scale</p></section>`;
+    if (o.type !== 'image' && o.type !== 'text') h += materialSection(sel);
     if (o.type !== 'image') {
       h += propsSection(o.type === 'group' ? 'Fill (shapes inside)' : 'Fill', fillEditor(leaf.fill));
       const st = leaf.stroke || { color: 'none', width: 0, dash: 'solid' };
@@ -570,10 +647,44 @@
           App.commit();
           return App.fit();
         }
+        if (k === 'pxPerCm') {
+          if (!commit) return;
+          if (+t.value > 0) pg.pxPerCm = +t.value; else delete pg.pxPerCm;
+          return App.commit();
+        }
         pg[k] = k === 'width' || k === 'height' ? Math.max(50, +t.value) : t.value;
         if (commit) { App.commit(); if (k === 'width' || k === 'height') App.fit(); }
         else App.render();
         return;
+      }
+      if (t.hasAttribute('data-docunits')) {
+        if (commit) { S.doc.units = t.value; App.commit(); buildOptions(); }
+        return;
+      }
+      if (t.hasAttribute('data-showdims')) {
+        if (commit) { S.showDims = t.checked; App.render(); UI.refresh(); }
+        return;
+      }
+      if (t.dataset.gsize || t.hasAttribute('data-gsize')) {
+        if (!commit) return;
+        const g = sel[0] && App.garmentOf(sel[0].id);
+        if (g) { g.garment.size = t.value; App.regenGarment(g); App.commit(); }
+        return;
+      }
+      if (t.dataset.pom) {
+        if (!commit) return;
+        const g = sel[0] && App.garmentOf(sel[0].id);
+        if (!g) return;
+        const v = Templates.fromUnits(+t.value, S.doc.units);
+        if (!App.setMeasure(g, +t.dataset.pom, v)) { UI.toast('That measurement can’t be changed directly.'); return UI.refresh(); }
+        const got = App.measure(g)[+t.dataset.pom];
+        if (got && Math.abs(got.value - v) > 0.3) UI.toast(`Closest possible: ${Templates.fmt(got.value, S.doc.units)}`);
+        return App.commit();
+      }
+      if (t.dataset.mat) {
+        if (!commit) return;
+        panelState.mat[t.dataset.mat] = t.value;
+        return applyMat();
       }
       if (t.dataset.def) {
         const k = t.dataset.def;
@@ -645,6 +756,13 @@
       const b = e.target.closest('button');
       if (!b) return;
       if (b.dataset.cmd) return UI.cmd(b.dataset.cmd);
+      const g0 = App.selObjs()[0] && App.garmentOf(App.selObjs()[0].id);
+      if (b.dataset.gfit && g0) { g0.garment.fit = b.dataset.gfit; App.regenGarment(g0); return App.commit(); }
+      if (b.dataset.units) { S.doc.units = b.dataset.units; App.commit(); return buildOptions(); }
+      if (b.dataset.action === 'gReset' && g0) { g0.garment.adj = {}; App.regenGarment(g0); return App.commit(); }
+      if (b.dataset.action === 'gChart' && g0) return sizeChartDialog(g0);
+      if (b.dataset.matsw) { panelState.mat.color = b.dataset.matsw; return applyMat(); }
+      if (b.dataset.action === 'applyMat') return applyMat();
       if (b.dataset.align) return App.align(b.dataset.align);
       if (b.dataset.talign) {
         App.selObjs().forEach((o) => (o.align = b.dataset.talign));
@@ -729,7 +847,7 @@
 
   function fabricsHTML() {
     const cur = S.doc.fabrics.find((f) => f.id === panelState.fabric);
-    let h = `<div class="row wrap"><button class="mini" data-fab="new">+ New fabric</button><button class="mini" data-fab="image">+ From photo/scan</button></div>
+    let h = `<div class="row wrap"><button class="mini" data-fab="new">+ New fabric</button><button class="mini" data-fab="material">+ From material</button><button class="mini" data-fab="image">+ From photo/scan</button></div>
       <div class="fabrics">${S.doc.fabrics
         .map((f) => `<button class="fab${f.id === panelState.fabric ? ' on' : ''}" data-fabid="${f.id}" title="${esc(f.name)} — click to apply, double-click to edit">${Fabrics.swatchSVG(f, S.doc.assets, 52)}<span>${esc(f.name)}</span></button>`)
         .join('')}</div>`;
@@ -738,8 +856,9 @@
       h += `<div class="fab-edit"><h5>Edit fabric</h5>
         <div class="fab-big">${Fabrics.swatchSVG(cur, S.doc.assets, 120)}</div>
         <label class="full">Name <input data-fe="name" value="${esc(cur.name)}"></label>
-        ${cur.kind === 'image' ? '' : `<label class="full">Weave / print <select data-fe="kind">${Object.entries(Fabrics.kinds).filter(([key]) => key !== 'image').map(([key, v]) => `<option value="${key}" ${key === cur.kind ? 'selected' : ''}>${v.label}</option>`).join('')}</select></label>
+        ${cur.kind === 'image' ? '' : `<label class="full">Weave / print <select data-fe="kind">${[['Material textures', true], ['Prints & patterns', false]].map(([lab, tx]) => `<optgroup label="${lab}">${Object.entries(Fabrics.kinds).filter(([key, v]) => key !== 'image' && !!v.texture === tx).map(([key, v]) => `<option value="${key}" ${key === cur.kind ? 'selected' : ''}>${v.label}</option>`).join('')}</optgroup>`).join('')}</select></label>
         <div class="row"><label>Ground <input type="color" data-fe="c0" value="${cur.colors[0]}"></label><label>Colour 1 <input type="color" data-fe="c1" value="${cur.colors[1]}"></label><label>Colour 2 <input type="color" data-fe="c2" value="${cur.colors[2] || '#000000'}"></label></div>`}
+        ${cur.material && Fabrics.material(cur.material) ? `<label class="full">Material <select data-fe="material">${Fabrics.materials.map((m) => `<option value="${m.id}" ${m.id === cur.material ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label><p class="muted">${esc(Fabrics.material(cur.material).fibre)} · ${esc(Fabrics.material(cur.material).weight)} · ${esc(Fabrics.material(cur.material).care)}</p>` : ''}
         <label class="full">Scale <input type="range" min="0.2" max="6" step="0.05" data-fe="scale" value="${cur.scale}"></label>
         <label class="full">Angle <input type="range" min="-90" max="90" step="1" data-fe="angle" value="${cur.angle}"></label>
         <div class="row wrap"><button class="mini" data-fab="apply">Apply to selection</button><button class="mini" data-fab="dup">Duplicate</button><button class="mini danger" data-fab="del">Delete</button></div></div>`;
@@ -749,25 +868,36 @@
   }
 
   function libraryHTML() {
-    const cats = [...new Set(Templates.list.map((t) => t.cat))];
-    return cats
-      .map(
-        (c) =>
-          `<h5>${c}</h5><div class="lib">${Templates.list
-            .filter((t) => t.cat === c)
-            .map((t) => `<button class="tpl" data-tpl="${t.id}" title="Add ${esc(t.name)}">${templateThumb(t)}<span>${esc(t.name)}</span></button>`)
-            .join('')}</div>`
-      )
-      .join('') + '<p class="muted">Croquis figures arrive as locked guides. Flats arrive as groups — double-click a piece to select it, or use the Fill bucket to colour pieces directly.</p>';
+    const L = S.lib;
+    return `<div class="lib-head">
+        <div class="seg full">${Templates.FITS.map(([k, n]) => `<button data-libfit="${k}" class="${L.fit === k ? 'on' : ''}" title="${n}">${n.replace('swear', '')}</button>`).join('')}</div>
+        <div class="row"><label>Size <select id="libSize">${Templates.SIZES.map((z) => `<option ${z === L.size ? 'selected' : ''}>${z}</option>`).join('')}</select></label>
+        <input id="libSearch" type="search" placeholder="Search garments" value="${esc(L.q)}"></div>
+      </div><div id="libList">${libraryList()}</div>`;
+  }
+  function libraryList() {
+    const q = S.lib.q.trim().toLowerCase();
+    const list = Templates.list.filter((t) => !q || (t.name + ' ' + t.cat).toLowerCase().includes(q));
+    const html = Templates.CATS.map((c) => {
+      const items = list.filter((t) => t.cat === c);
+      if (!items.length) return '';
+      return `<h5>${c} <span class="muted">${items.length}</span></h5><div class="lib">${items
+        .map((t) => `<button class="tpl" data-tpl="${t.id}" title="Add ${esc(t.name)}${t.croquis ? '' : ' — ' + S.lib.fit + ' ' + S.lib.size}">${templateThumb(t)}<span>${esc(t.name)}</span></button>`)
+        .join('')}</div>`;
+    }).join('');
+    return (html || '<p class="empty">No garments match.</p>') + '<p class="muted">Every garment can be made with a womenswear, menswear or unisex fit, in sizes XXS–3XL, and is drawn to real measurements. Croquis arrive to scale as locked guides.</p>';
   }
   const thumbCache = {};
   function templateThumb(t) {
-    if (thumbCache[t.id]) return thumbCache[t.id];
-    const objs = t.build();
-    const b = Templates.bounds(objs);
-    const pad = 10;
-    const { defs, body } = App.objectsSVG(objs, { exp: true, pre: 't' + t.id });
-    return (thumbCache[t.id] = `<svg viewBox="${b.x - pad} ${b.y - pad} ${b.w + pad * 2} ${b.h + pad * 2}" width="100%" height="84"><defs>${defs}</defs>${body}</svg>`);
+    const key = t.id + (t.croquis ? '' : S.lib.fit);
+    if (thumbCache[key]) return thumbCache[key];
+    const objs = Templates.build(t, S.lib.fit, 'M').kids;
+    let b = Templates.bounds(objs);
+    Templates.scaleObjs(objs, 300 / Math.max(b.w, b.h));
+    b = Templates.bounds(objs);
+    const pad = 12;
+    const { defs, body } = App.objectsSVG(objs, { exp: true, pre: 't' + key });
+    return (thumbCache[key] = `<svg viewBox="${b.x - pad} ${b.y - pad} ${b.w + pad * 2} ${b.h + pad * 2}" width="100%" height="84"><defs>${defs}</defs>${body}</svg>`);
   }
 
   function bindBottom() {
@@ -838,7 +968,8 @@
       }
       if (b.dataset.fab) return fabricAction(b.dataset.fab);
       // library
-      if (b.dataset.tpl) return App.insertTemplate(b.dataset.tpl);
+      if (b.dataset.tpl) return App.insertTemplate(b.dataset.tpl, S.lib.fit, S.lib.size);
+      if (b.dataset.libfit) { S.lib.fit = b.dataset.libfit; return buildBottom(); }
     });
     el.addEventListener('dblclick', (e) => {
       const l = e.target.closest('.layer .lname');
@@ -873,6 +1004,7 @@
     el.addEventListener('input', (e) => {
       const t = e.target;
       if (t.id === 'customColor') return UI.applyColor(t.value, false);
+      if (t.id === 'libSearch') { S.lib.q = t.value; $('#libList').innerHTML = libraryList(); return; }
       if (t.dataset.replace) {
         App.replaceColor(t.dataset.replace, t.value);
         t.dataset.replace = t.value;
@@ -891,6 +1023,7 @@
     el.addEventListener('change', (e) => {
       const t = e.target;
       if (t.id === 'palSel') { panelState.palette = t.value; return buildBottom(); }
+      if (t.id === 'libSize') { S.lib.size = t.value; return; }
       if (t.id === 'harmSel') { panelState.harmony = t.value; return buildBottom(); }
       if (t.id === 'customColor') return UI.applyColor(t.value, true);
       if (t.dataset.replace || t.dataset.fe) return App.commit();
@@ -937,6 +1070,13 @@
       S.doc.fabrics.push(f);
       panelState.fabric = f.id;
       return App.commit();
+    }
+    if (a === 'material') {
+      const st = panelState.mat;
+      const f = Fabrics.forMaterial(S.doc, st.id, st.color, 'none');
+      panelState.fabric = f.id;
+      App.commit();
+      return UI.toast(`Added ${f.name}. Change its material and colour below.`);
     }
     if (a === 'image') {
       const r = await Store.pick('image/*', 'dataURL');
@@ -1085,6 +1225,21 @@
       if (f) setTimeout(() => f.focus(), 30);
       if (UI._onModal) UI._onModal(w);
     });
+  function sizeChartDialog(g) {
+    const G = g.garment, u = S.doc.units || 'cm';
+    const rows = Templates.chart(G, Templates.SIZES) || [];
+    const t = Templates.get(G.tpl);
+    UI.modal(
+      `Size chart — ${t ? t.name : ''} (${G.fit})`,
+      `<p class="muted">Graded from size ${esc(G.size)} with your changes applied to every size. Values in ${u === 'in' ? 'inches' : 'centimetres'}.</p>
+      <table class="chart"><tr><th>Measurement</th>${Templates.SIZES.map((z) => `<th class="${z === G.size ? 'cur' : ''}">${z}</th>`).join('')}</tr>
+      ${rows.map((r) => `<tr><td>${esc(r.label)}</td>${r.values.map((v, i) => `<td class="${Templates.SIZES[i] === G.size ? 'cur' : ''}">${v == null ? '–' : Templates.toUnits(v, u)}</td>`).join('')}</tr>`).join('')}</table>`,
+      [{ label: 'Close', primary: true }],
+      'wide'
+    );
+  }
+  UI.sizeChart = sizeChartDialog;
+
   UI.confirm = (msg, ok = 'OK') => UI.modal('Please confirm', `<p>${esc(msg)}</p>`, [{ label: 'Cancel', value: false }, { label: ok, value: true, primary: true }]).then((v) => !!v);
 
   async function newDialog() {
@@ -1143,8 +1298,9 @@
        <label class="full">Resolution <select id="exScale"><option value="1">1× (${pg.width}×${pg.height})</option><option value="2" selected>2× — sharp on Retina</option><option value="3">3× — print quality</option><option value="4">4×</option></select></label>
        <label class="full">Pages <select id="exPages"><option value="cur">This page — ${esc(pg.name)}</option><option value="all">Whole collection (${S.doc.pages.length} pages)</option></select></label>
        <label class="chk"><input type="checkbox" id="exTrans"> Transparent background (PNG)</label>
+       <label class="chk"><input type="checkbox" id="exDims" ${S.showDims ? 'checked' : ''}> Include measurements on garments</label>
        <p class="muted">PDF puts each page on its own sheet — perfect for a lookbook or a portfolio. SVG keeps everything as editable vectors for other apps.</p>`,
-      [{ label: 'Cancel', value: null }, { label: 'Export', primary: true, onClick: (w) => ({ fmt: $('#exFmt .on', w).dataset.f, scale: +$('#exScale', w).value, pages: $('#exPages', w).value, trans: $('#exTrans', w).checked }) }]
+      [{ label: 'Cancel', value: null }, { label: 'Export', primary: true, onClick: (w) => ({ fmt: $('#exFmt .on', w).dataset.f, scale: +$('#exScale', w).value, pages: $('#exPages', w).value, trans: $('#exTrans', w).checked, dims: $('#exDims', w).checked }) }]
     );
     if (!v) return;
     const pages = v.pages === 'all' ? S.doc.pages : [pg];
@@ -1153,14 +1309,14 @@
       UI.status('Exporting…');
       if (v.fmt === 'PDF') {
         const cs = [];
-        for (const p of pages) cs.push({ canvas: await App.rasterize(p, v.scale, { bg: '#ffffff' }), w: p.width, h: p.height });
+        for (const p of pages) cs.push({ canvas: await App.rasterize(p, v.scale, { bg: '#ffffff', dims: v.dims }), w: p.width, h: p.height });
         const blob = await App.canvasToPDF(cs);
         return done(await Store.save({ name: `${base}${pages.length === 1 ? ' - ' + A.safeName(pg.name) : ''}.pdf`, data: blob, ext: 'pdf' }));
       }
       for (const p of pages) {
         const nm = `${base} - ${A.safeName(p.name)}`;
-        if (v.fmt === 'SVG') { done(await Store.save({ name: nm + '.svg', data: App.pageSVG(p), ext: 'svg' })); continue; }
-        const c = await App.rasterize(p, v.scale, { transparent: v.fmt === 'PNG' && v.trans, bg: v.fmt === 'JPG' ? '#ffffff' : null });
+        if (v.fmt === 'SVG') { done(await Store.save({ name: nm + '.svg', data: App.pageSVG(p, { dims: v.dims }), ext: 'svg' })); continue; }
+        const c = await App.rasterize(p, v.scale, { transparent: v.fmt === 'PNG' && v.trans, bg: v.fmt === 'JPG' ? '#ffffff' : null, dims: v.dims });
         const blob = await new Promise((r) => c.toBlob(r, v.fmt === 'PNG' ? 'image/png' : 'image/jpeg', 0.92));
         done(await Store.save({ name: nm + (v.fmt === 'PNG' ? '.png' : '.jpg'), data: blob, ext: v.fmt === 'PNG' ? 'png' : 'jpg' }));
       }
@@ -1190,9 +1346,9 @@
       `<div class="welcome">
         <p class="lead">Your own studio for fashion design: sketch, build flats, choose fabrics and send out tech packs.</p>
         <ol>
-          <li><b>Start from a figure or a flat.</b> In <b>Library</b> (bottom right), add a croquis to draw over or a T-shirt, shirt, dress, skirt, trousers, jeans, hoodie or blazer flat.</li>
+          <li><b>Start from a figure or a flat.</b> In <b>Library</b> (bottom right), pick Womenswear, Menswear or Unisex and a size, then add a croquis or any of 90+ garments. Each is drawn to real measurements that you can edit in Properties.</li>
           <li><b>Draw with symmetry.</b> Press <b>M</b>. Pen (P) and brush (B) strokes are mirrored, so garments come out even.</li>
-          <li><b>Add fabric.</b> Open <b>Fabrics</b>, choose denim, tartan, houndstooth or another fabric, or scan your own. Then click shapes with the <b>Fill bucket (K)</b>.</li>
+          <li><b>Choose material and colour.</b> Select a garment and pick a real material (denim, silk satin, jersey, leather…) and colour in <b>Properties › Material &amp; colour</b>. Or use <b>Fabrics</b> and the <b>Fill bucket (K)</b>.</li>
           <li><b>Make colourways.</b> Duplicate a page (Page menu), then change colours in <b>Swatches › Colourway</b>.</li>
           <li><b>Share it.</b> Export to PNG, PDF or SVG, or make a <b>Tech pack</b> with measurements and notes.</li>
         </ol>
@@ -1310,10 +1466,11 @@
         S.brush.size = A.clamp(+(S.brush.size * (k === ']' ? 1.25 : 0.8)).toFixed(1), 0.5, 120);
         return buildOptions();
       }
+      if (e.shiftKey && lower === 'm') return UI.cmd('dims');
       if (e.shiftKey && lower === 'h') return UI.cmd('flipH');
       if (e.shiftKey && lower === 'v') return UI.cmd('flipV');
       if (k === '?') return shortcutsDialog();
-      const toolKeys = { v: 'select', a: 'direct', p: 'pen', b: 'brush', r: 'rect', e: 'ellipse', l: 'line', t: 'text', k: 'bucket', i: 'eyedropper', h: 'hand', z: 'zoom' };
+      const toolKeys = { u: 'ruler', v: 'select', a: 'direct', p: 'pen', b: 'brush', r: 'rect', e: 'ellipse', l: 'line', t: 'text', k: 'bucket', i: 'eyedropper', h: 'hand', z: 'zoom' };
       if (toolKeys[lower] && !e.altKey) return UI.setTool(toolKeys[lower]);
       if (lower === 'm') return UI.cmd('symmetry');
       if (lower === 'x') {

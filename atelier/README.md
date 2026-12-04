@@ -10,13 +10,15 @@ garment flats, croquis figures, fabric fills, colourways and tech packs.
 | **Drawing** | Pen (Bézier curves), brushes (pencil, ink, fineliner, marker, watercolour wash, fill blob), rectangle, ellipse, line, type |
 | **Symmetry** | Press **M** to mirror everything you draw across the page centre. A pen path that starts and ends on the centre line joins into one symmetric garment shape |
 | **Editing** | Select, scale, rotate, flip, align, distribute, group, lock and hide. **Direct selection (A)** edits individual points and curve handles |
-| **Library** | Women's and men's croquis (as locked guide layers), plus flats for a T-shirt, button-up shirt, hoodie, blazer, sleeveless dress, A-line skirt, pencil skirt, tailored trousers and 5-pocket jeans |
-| **Fabrics** | 26 adjustable weaves and prints (denim, tartan, gingham, houndstooth, herringbone, pinstripe, Breton, knit, rib, corduroy, quilted, argyle, leopard, camo, florals, paisley, sequins, leather and more). Change their colours, scale and angle, or make a fabric from a photo or scan |
+| **Library** | 79 templates in Womenswear, Menswear and Unisex fits, sizes XXS–3XL. Croquis for women, men, non-binary and child figures arrive to scale as locked guide layers. Garments cover tops, knitwear, outerwear, dresses, trousers and jeans, shorts, skirts, jumpsuits and overalls, activewear, swimwear and underwear. Every flat is drawn in real centimetres |
+| **Measurements** | Select a garment to see and edit its points of measure (chest, length, shoulder, sleeve, waist, hip, inseam, rise and more) in cm or inches. Change a number and the flat redraws to match, or switch the fit or size. Dimension lines can show on the canvas (⇧M) and in exports. The Ruler (U) measures anything in real units. A graded size chart covers XXS–3XL |
+| **Materials & colour** | 30 real materials, each with its fibre, weight, stretch, drape, finish and care: cotton poplin, twill, denim, linen, canvas, wool, tweed, flannel, silk satin, chiffon, organza, jersey, rib, fleece, velvet, corduroy, ripstop, puffer, leather, suede, lace, sequin and more. Pick a material, a colour and an optional print in Properties and the garment's fabric pieces fill with it |
+| **Fabrics** | Textures for every material, plus adjustable weaves and prints (denim, tartan, gingham, houndstooth, herringbone, pinstripe, Breton, knit, rib, corduroy, quilted, argyle, leopard, camo, florals, paisley, sequins, leather and more). Change their colours, scale and angle, or make a fabric from a photo or scan |
 | **Colour** | Collection swatches, seasonal palettes, a colour-harmony generator and a **colourway** tool that swaps one colour everywhere on a page |
 | **Stitching** | Stroke styles for topstitch, dashed, long-dash and dotted lines |
 | **Pages** | Multiple pages per collection, so you can duplicate a page to try a new colourway |
 | **Images** | Drag in photos for mood boards, with brightness, contrast, saturation, greyscale and sepia adjustments |
-| **Tech pack** | A one-sheet spec with the artwork, fabrics, colours, description, trims, construction notes and a points-of-measure size chart. Exports to PDF or PNG |
+| **Tech pack** | A one-sheet spec with the artwork, fabrics, colours, description, trims, construction notes and a points-of-measure size chart, which can be filled automatically from a garment with fibre and care details. Exports to PDF or PNG |
 | **Export** | PNG (with optional transparency), JPG, SVG, and single-page or whole-collection PDF |
 | **Safety** | Unlimited undo, autosave on the computer, and `.atelier` collection files |
 
