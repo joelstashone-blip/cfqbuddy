@@ -585,10 +585,21 @@
   };
 
   /* build a garment: children in cm plus measuring metadata */
-  T.build = (tpl, fit = 'unisex', size = 'M', adj = {}) => {
+  /* shape (optional): a garment's own changes on top of the template —
+     morph (an outline drawn by hand, see Freeform), plain (body only), extras (lines drawn on it), warp (reshape pulls) */
+  T.build = (tpl, fit = 'unisex', size = 'M', adj = {}, shape = null) => {
     if (tpl.croquis) return { kids: tpl.croquis(), meta: null };
     const p = T.params(tpl, fit, size, adj);
     const r = tpl.gen(p, A.clone(Object.assign({}, tpl.o, { buttonsTo: p.buttonsTo || tpl.o.buttonsTo, lapelY: p.lapelY })));
+    if (shape) {
+      if (shape.plain) r.kids = r.kids.filter((k) => k.role === 'body');
+      const F0 = T.frame(r.kids);
+      if (shape.morph) T.morphKids(r.kids, shape.morph, F0);
+      if (shape.extras) for (const x of shape.extras) r.kids.push(T.denorm(A.clone(x), F0));
+      const Fm = T.frame(r.kids);
+      if (shape.warp && shape.warp.length) T.warpKids(r.kids, shape.warp);
+      if (shape.cuts && shape.cuts.length) r.kids.push(...T.cutKids(shape.cuts, shape.warp || [], Fm));
+    }
     return { kids: r.kids, meta: { tpl: tpl.id, fit, size, adj: { ...adj }, n: r.H.p.length, idx: r.H.i, poms: r.poms, params: p } };
   };
 
@@ -615,12 +626,91 @@
       .filter(Boolean);
   };
 
+  /* ---------- free-form reshaping ----------
+     A reshape is a list of soft brush pulls. Each pull is anchored relative to the garment's own frame
+     (u across from the centre line, v down from the top, as fractions of half-width and height), so the
+     same reshape follows the garment through every size. d is the pull in cm, r the brush radius in cm,
+     sym mirrors it across the centre line. Everything (outline, seams, buttons, stitching) moves together. */
+  T.frame = (kids) => {
+    const bd = kids.find((c) => c.role === 'body');
+    const pts = bd ? bd.nodes : [];
+    if (!pts.length) return { hx: 1, y0: 0, h: 1 };
+    let hx = 0, y0 = Infinity, y1 = -Infinity;
+    for (const n of pts) { hx = Math.max(hx, Math.abs(n.x)); y0 = Math.min(y0, n.y); y1 = Math.max(y1, n.y); }
+    return { hx: hx || 1, y0, h: y1 - y0 || 1 };
+  };
+  const brushW = (dx, dy, r) => { const t2 = (dx * dx + dy * dy) / (r * r); return t2 < 1 ? (1 - t2) * (1 - t2) : 0; };
+  /* displacement of point (x, y) by one pull already placed in cm: {cx, cy, dx, dy, r, sym} */
+  T.pullAt = (op, x, y) => {
+    const r = Math.max(op.r, Math.hypot(op.dx, op.dy) / 0.55); // big pulls widen the brush so the cloth never folds over
+    const w1 = brushW(x - op.cx, y - op.cy, r);
+    if (!op.sym) return { x: w1 * op.dx, y: w1 * op.dy };
+    const w2 = brushW(x + op.cx, y - op.cy, r), k = Math.max(1, w1 + w2);
+    return { x: (w1 * op.dx - w2 * op.dx) / k, y: (w1 * op.dy + w2 * op.dy) / k };
+  };
+  /* a hand-drawn outline: the body's right-half nodes (with their curve handles) as offsets from the pattern's */
+  const unF = (F, u, v) => ({ x: u * F.hx, y: F.y0 + v * F.h });
+  T.morphKids = (kids, morph, F) => {
+    const bd = kids.find((c) => c.role === 'body');
+    const n = morph.nodes.length;
+    if (!bd || bd.nodes.length !== n * 2 - 2) return kids;
+    const mirror = (q) => q && { x: -q.x, y: q.y };
+    // offsets (cm) from the pattern's own points, scaled with the size
+    const kx = morph.ref ? F.hx / morph.ref.hx : 1, ky = morph.ref ? F.h / morph.ref.h : 1;
+    const R = morph.nodes.map(([dx, dy, hx, hy, ox, oy], i) => {
+      const t = bd.nodes[i], q = { x: t.x + dx * kx, y: t.y + dy * ky };
+      return { ...q, hi: hx == null ? null : { x: q.x + hx * kx, y: q.y + hy * ky }, ho: ox == null ? null : { x: q.x + ox * kx, y: q.y + oy * ky } };
+    });
+    R[0].x = 0; R[n - 1].x = 0;
+    if (R[0].ho) R[0].hi = mirror(R[0].ho);
+    if (R[n - 1].hi) R[n - 1].ho = mirror(R[n - 1].hi);
+    const out = R.slice();
+    for (let i = n - 2; i >= 1; i--) out.push({ x: -R[i].x, y: R[i].y, hi: mirror(R[i].ho), ho: mirror(R[i].hi) });
+    bd.nodes = out.map((q) => ({ x: q.x, y: q.y, hi: q.hi || undefined, ho: q.ho || undefined }));
+    return kids;
+  };
+  /* lines drawn on a hand-made garment are stored in frame units too, so they scale with the size */
+  T.denorm = (o, F) => {
+    if (o.type === 'path') o.nodes = o.nodes.map((nd) => ({ ...unF(F, nd.x, nd.y), hi: nd.hi && unF(F, nd.hi.x, nd.hi.y), ho: nd.ho && unF(F, nd.ho.x, nd.ho.y) }));
+    else if (o.type === 'ellipse') { const c = unF(F, o.cx, o.cy); Object.assign(o, { cx: c.x, cy: c.y, rx: o.rx * F.hx, ry: o.ry * F.h }); }
+    return o;
+  };
+  /* cut-outs: polygons in frame units, drawn after `after` reshape pulls (later pulls move them too) */
+  T.cutKids = (cuts, warp, F) => {
+    const out = [];
+    for (const c of cuts) {
+      const later = warp.slice(c.after || 0).map((w) => T.placePull(w, F));
+      const pts = c.pts.map(([u, v]) => {
+        let q = unF(F, u, v);
+        for (const op of later) { const d = T.pullAt(op, q.x, q.y); q = { x: q.x + d.x, y: q.y + d.y }; }
+        return q;
+      });
+      const mk = (P) => A.newObj('path', { name: 'Cut-out', role: 'cut', closed: true, nodes: P, fill: { type: 'none' }, stroke: { color: '#1a1a1a', width: 3, dash: 'solid' } });
+      out.push(mk(pts));
+      if (c.sym) out.push(mk(pts.map((q) => ({ x: -q.x, y: q.y })).reverse()));
+    }
+    return out;
+  };
+  T.placePull = (op, F) => ({ cx: op.u * F.hx, cy: F.y0 + op.v * F.h, dx: op.dx, dy: op.dy, r: op.r, sym: op.sym });
+  T.warpKids = (kids, warp) => {
+    const F = T.frame(kids);
+    for (const w of warp) {
+      const op = T.placePull(w, F);
+      const mv = (q) => { if (!q) return q; const d = T.pullAt(op, q.x, q.y); return { ...q, x: q.x + d.x, y: q.y + d.y }; };
+      for (const o of kids) {
+        if (o.type === 'path') o.nodes = o.nodes.map((n) => ({ ...mv(n), hi: n.hi && mv(n.hi), ho: n.ho && mv(n.ho) }));
+        else if (o.type === 'ellipse') { const c = mv({ x: o.cx, y: o.cy }); o.cx = c.x; o.cy = c.y; }
+      }
+    }
+    return kids;
+  };
+
   /* size chart: every POM across a list of sizes (cm) */
   T.chart = (g, sizes) => {
     const tpl = T.get(g.tpl);
     if (!tpl) return null;
     const cols = sizes.map((s) => {
-      const r = T.build(tpl, g.fit, s, g.adj || {});
+      const r = T.build(tpl, g.fit, s, g.adj || {}, g);
       return T.measure(r.kids, r.meta, 1);
     });
     return (cols[0] || []).map((pm, i) => ({ label: pm.label, values: cols.map((c) => (c[i] ? c[i].value : null)) }));

@@ -62,7 +62,8 @@ input[type=checkbox] { accent-color: var(--accent); }
 #optionsbar output { width: 26px; color: var(--ink); }
 #optionsbar input[type=range] { width: 90px; }
 .ob-title { font-weight: 600; }
-.hint { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.hint { color: var(--muted); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+#optionsbar > *:not(.hint):not(.grow) { flex-shrink: 0; }
 .grow { flex: 1; }
 .seg { display: inline-flex; background: #1b1b1f; border: 1px solid var(--line); border-radius: 7px; padding: 2px; gap: 2px; }
 .seg button { padding: 3px 9px; border-radius: 5px; color: #c9c9d2; text-transform: capitalize; }
@@ -255,6 +256,8 @@ label.sw input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 
 /* ---- measurements, ruler, garments, materials ---- */
 .ov-ruler { stroke: var(--accent); stroke-width: 1.5; fill: none; pointer-events: none; }
 .ov-rlab { fill: #16161a; fill-opacity: .9; stroke: var(--accent); stroke-width: 1; pointer-events: none; }
+.ov-brush { fill: rgba(224,69,123,.06); stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 4 3; pointer-events: none; }
+.ov-dot { fill: var(--accent); pointer-events: none; }
 .ov-rtxt { fill: #fff; font: 600 12px -apple-system, 'Helvetica Neue', Arial, sans-serif; pointer-events: none; }
 #dims { pointer-events: none; }
 .lib-head { display: grid; gap: 6px; position: sticky; top: -10px; z-index: 2; background: var(--panel); padding: 4px 0 8px; margin-top: -4px; }
@@ -340,3 +343,13 @@ details.bm summary { cursor: pointer; color: #c9c9d2; font-size: 12.5px; padding
 .fit-side .epom.ro { grid-template-columns: 1fr 64px 22px; opacity: 0.6; }
 .fit-side .fit-note { font-size: 11px; line-height: 1.4; margin-top: 6px; }
 .fit-side .gname { margin: 0 0 6px; font-size: 12px; }
+.rsbox { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 8px 0; }
+.rsbox.on { padding: 8px; border: 1px solid var(--accent); border-radius: 8px; }
+.rsbox .rsl { display: flex; align-items: center; gap: 8px; width: 100%; }
+.rsbox .rsl input { flex: 1; min-width: 0; }
+.rsbox .fit-note { margin: 0; }
+.ov-lasso { fill: rgba(224,69,123,.12); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 3; pointer-events: none; }
+.ffd label { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
+.ffd .row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.ffd .row label { margin: 0; }
+.ffinfo { margin-top: 6px; }

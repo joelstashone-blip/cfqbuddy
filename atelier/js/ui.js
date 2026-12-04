@@ -15,6 +15,8 @@
   const ICONS = {
     select: ic('<path d="M5 3l10 6.5-4.4 1.1L8.4 15z" fill="currentColor"/>'),
     direct: ic('<path d="M5 3l10 6.5-4.4 1.1L8.4 15z"/>'),
+    scissors: ic('<circle cx="5.5" cy="14.5" r="2.3"/><circle cx="14.5" cy="14.5" r="2.3"/><path d="M7.2 12.8L15 3M12.8 12.8L5 3"/>'),
+    reshape: ic('<circle cx="8" cy="8" r="5" stroke-dasharray="2 1.6"/><path d="M8 8l7.5 7.5M12.5 15.5h3v-3"/>'),
     pen: ic('<path d="M10 2.5l5 8-5 7-5-7z"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><path d="M10 2.5v6.2"/>'),
     brush: ic('<path d="M16.5 3.5c-2 1-6.5 5.5-7.8 7.5l1.3 1.3c2-1.3 6.5-5.8 7.5-7.8z"/><path d="M8 11.8c-2 0-3.2 1.4-3.2 3 0 1-.8 1.7-1.8 1.7 3.6 1.5 7-.3 6.4-3.3z" fill="currentColor"/>'),
     rect: ic('<rect x="3.5" y="4.5" width="13" height="11" rx="1"/>'),
@@ -63,6 +65,8 @@
   const TOOLS = [
     ['select', 'Selection', 'V'],
     ['direct', 'Direct selection (edit points)', 'A'],
+    ['reshape', 'Reshape garment — drag to pull its shape', 'W'],
+    ['scissors', 'Cut away — draw around the part of a garment to remove', 'C'],
     ['pen', 'Pen', 'P'],
     ['brush', 'Brush', 'B'],
     ['rect', 'Rectangle', 'R'],
@@ -78,6 +82,8 @@
   const HINTS = {
     select: 'Click to select · Shift-click to add · Alt-drag duplicates · drag corners to scale (Shift keeps proportions) · round handle rotates',
     direct: 'Drag points and handles · double-click a point to switch smooth/corner · double-click the outline to add a point · Alt-click a point to delete it',
+    scissors: 'Draw around the part of a garment to cut it away: a neckline, a cut-out, a crop, one shoulder, a slit · or select a garment and a shape and use Cut shape out of garment',
+    reshape: 'Drag on a garment to pull its shape: out to widen or flare, in to nip, down to lengthen · [ and ] change the brush · the change follows the garment into every size',
     pen: 'Click for corners · drag for curves · click the first point to close · Enter to finish · Esc cancels',
     brush: 'Draw freehand · [ and ] change size · with Symmetry on, every stroke is mirrored',
     rect: 'Drag to draw · Shift for a square · Alt draws from the centre · click for 120×120',
@@ -173,6 +179,9 @@
       ['Rotate 90°', 'rot90', ''],
       ['Convert to editable path', 'toPath', ''],
       '-',
+      ['Make into garment…', 'makeGarment', ''],
+      ['Cut shape out of garment', 'cutShape', ''],
+      '-',
       ['Lock', 'lock', CMD + '2'],
       ['Unlock all', 'unlockAll', ALT + CMD + '2'],
       ['Hide', 'hide', CMD + '3'],
@@ -253,6 +262,38 @@
       snap: () => { S.snap = !S.snap; buildOptions(); UI.toast(S.snap ? 'Snap to grid on' : 'Snap to grid off'); },
       dims: () => { S.showDims = !S.showDims; App.render(); buildOptions(); },
       units: () => { S.doc.units = S.doc.units === 'in' ? 'cm' : 'in'; App.commit(); buildOptions(); },
+      makeGarment: () => Freeform.dialog(),
+      scissorsTool: () => UI.setTool('scissors'),
+      clearCuts: () => {
+        const gs = [...new Set(App.selObjs().map((o) => App.garmentOf(o.id)).filter(Boolean))];
+        let n = 0;
+        for (const g of gs) if (App.clearCuts(g)) n++;
+        if (n) { App.commit(); UI.toast('Cut-outs removed: the garment is whole again.'); }
+        buildOptions();
+      },
+      cutShape: () => {
+        const sel = App.selObjs();
+        const gs = [...new Set(sel.map((o) => App.garmentOf(o.id)).filter(Boolean))];
+        const shapes = sel.filter((o) => !App.garmentOf(o.id) && ['path', 'ellipse', 'rect'].includes(o.type));
+        if (!shapes.length) return UI.toast('Select a garment and one or more shapes drawn over it (Shift-click to add).');
+        let n = 0;
+        for (const sh of shapes) {
+          const pts = Freeform.worldPolygon(sh);
+          const g = gs.length === 1 ? gs[0] : App.garmentUnder(pts);
+          if (g && App.cutGarment(g, pts, S.cutOpt.sym)) { n++; const pg = App.page(); pg.objects = pg.objects.filter((o) => o.id !== sh.id); }
+        }
+        if (!n) return UI.toast('Those shapes do not overlap a garment.');
+        S.sel = gs.length ? [gs[0].id] : [];
+        App.commit();
+        UI.toast(`Cut ${n} shape${n > 1 ? 's' : ''} out of the garment${S.cutOpt.sym ? ', mirrored' : ''}.`);
+      },
+      clearReshape: () => {
+        const gs = [...new Set(App.selObjs().map((o) => App.garmentOf(o.id)).filter(Boolean))];
+        let n = 0;
+        for (const g of gs) if (App.clearReshape(g)) n++;
+        if (n) { App.commit(); UI.toast('Reshaping cleared — back to the template shape (measurements kept).'); }
+        buildOptions();
+      },
       symmetry: () => { S.symmetry = !S.symmetry; App.render(); buildOptions(); buildToolbar(); UI.toast(S.symmetry ? 'Symmetry on — drawing is mirrored across the page centre' : 'Symmetry off'); },
       shortcuts: shortcutsDialog,
       welcome: welcomeDialog,
@@ -404,6 +445,15 @@
       h += `<label>Smooth <input type="range" min="0.5" max="10" step="0.5" value="${S.brush.smoothing}" data-b="smoothing"></label>`;
       h += `<label>Opacity <input type="range" min="0.05" max="1" step="0.05" value="${S.brush.opacity}" data-b="opacity"></label>`;
       h += `<label class="chk"><input type="checkbox" data-b="fill" ${S.brush.fill ? 'checked' : ''}> Fill closed shapes</label>`;
+    } else if (t === 'reshape') {
+      h += `<label>Brush <input type="range" min="2" max="30" step="0.5" value="${S.reshape.r}" data-rs="r"><output>${Templates.fmt(S.reshape.r, S.doc.units)}</output></label>`;
+      h += `<label class="chk" title="Mirror every pull across the centre front, so both sides stay the same"><input type="checkbox" data-rs="sym" ${S.reshape.sym ? 'checked' : ''}> Mirror both sides</label>`;
+      const g = App.selObjs().map((o) => App.garmentOf(o.id)).find(Boolean);
+      if (g && g.garment.warp && g.garment.warp.length) h += `<button class="mini" data-cmd="clearReshape">Clear reshaping</button>`;
+    } else if (t === 'scissors') {
+      h += `<label class="chk" title="Mirror every cut across the centre front"><input type="checkbox" data-cs="sym" ${S.cutOpt.sym ? 'checked' : ''}> Mirror both sides</label>`;
+      const g = App.selObjs().map((o) => App.garmentOf(o.id)).find(Boolean);
+      if (g && g.garment.cuts && g.garment.cuts.length) h += `<button class="mini" data-cmd="clearCuts">Remove cut-outs (${g.garment.cuts.length})</button>`;
     } else if (t === 'text') {
       h += `<select data-ts="font">${FONTS.map(([v, n]) => `<option value="${esc(v)}" ${v === S.textStyle.font ? 'selected' : ''} style="font-family:${esc(v)}">${n}</option>`).join('')}</select>`;
       h += `<label>Size <input type="number" min="4" max="600" value="${S.textStyle.size}" data-ts="size"></label>`;
@@ -442,6 +492,13 @@
         S.brush[el.dataset.b] = el.type === 'checkbox' ? el.checked : +el.value;
         const out = el.parentElement.querySelector('output');
         if (out) out.textContent = el.value;
+      }
+      if (el.dataset.cs) S.cutOpt[el.dataset.cs] = el.checked;
+      if (el.dataset.rs) {
+        S.reshape[el.dataset.rs] = el.type === 'checkbox' ? el.checked : +el.value;
+        const out = el.parentElement.querySelector('output');
+        if (out) out.textContent = Templates.fmt(+el.value, S.doc.units);
+        App.renderOverlay();
       }
       if (el.dataset.ts) S.textStyle[el.dataset.ts] = el.dataset.ts === 'font' ? el.value : +el.value;
       if (el.dataset.st) S.style.stroke[el.dataset.st] = el.dataset.st === 'width' ? +el.value : el.value;
@@ -488,14 +545,14 @@
       .join('');
     return propsSection(
       'Garment & measurements',
-      `<p class="muted gname">${esc(t ? t.name : G.tpl)} · ${esc(t ? t.cat : '')}</p>
+      `<p class="muted gname">${G.drawn ? `Your own design · cut on the ${esc(t ? t.name.toLowerCase() : G.tpl)} pattern` : `${esc(t ? t.name : G.tpl)} · ${esc(t ? t.cat : '')}`}${G.warp && G.warp.length ? ' · reshaped' : ''}${G.cuts && G.cuts.length ? ` · ${G.cuts.length} cut-out${G.cuts.length > 1 ? 's' : ''}` : ''}</p>${G.cuts && G.cuts.length ? '<p class="muted">Measurements are of the pattern before cutting.</p>' : ''}
       <div class="seg full">${Templates.FITS.map(([k, n]) => `<button data-gfit="${k}" class="${G.fit === k ? 'on' : ''}" title="${n}">${n.replace('swear', '')}</button>`).join('')}</div>
       <div class="row"><label>Size <select data-gsize>${Templates.SIZES.map((z) => `<option ${z === G.size ? 'selected' : ''}>${z}</option>`).join('')}</select></label>
         <div class="seg units">${['cm', 'in'].map((k) => `<button data-units="${k}" class="${u === k ? 'on' : ''}">${k}</button>`).join('')}</div></div>
       <div class="poms">${rows || '<p class="muted">Measurements are unavailable because the outline was edited by hand. Press Reset to rebuild it.</p>'}</div>
       <p class="muted realsize">Real size: ${Templates.fmt(b.w * G.cm, u)} wide × ${Templates.fmt(b.h * G.cm, u)} long</p>
       <div class="row wrap"><label class="chk"><input type="checkbox" data-showdims ${S.showDims ? 'checked' : ''}> Show on canvas</label>
-        <button class="mini accent" data-action="g3d">View in 3D</button><button class="mini" data-action="gReset" title="Back to the standard ${esc(G.size)} measurements">Reset</button><button class="mini" data-action="gChart">Size chart</button></div>`
+        <button class="mini accent" data-action="g3d">View in 3D</button><button class="mini" data-action="gReset" title="Back to the standard ${esc(G.size)} measurements">Reset</button><button class="mini" data-action="gChart">Size chart</button>${G.cuts && G.cuts.length ? `<button class="mini" data-cmd="clearCuts" title="Put back everything that was cut away">Remove cut-outs (${G.cuts.length})</button>` : `<button class="mini" data-cmd="scissorsTool" title="Cut parts of the garment away (C)">Cut away</button>`}${G.warp && G.warp.length ? `<button class="mini" data-action="gUnwarp" title="Remove the free-form reshaping, keep the measurements">Clear reshaping</button>` : `<button class="mini" data-action="gWarp" title="Pull the garment's shape by hand (W)">Reshape</button>`}</div>`
     );
   }
 
@@ -583,6 +640,10 @@
          .join('')}</div>`
     );
     const g = one ? App.garmentOf(o.id) : null;
+    if (sel.length > 1 && sel.some((x) => App.garmentOf(x.id)) && sel.some((x) => !App.garmentOf(x.id) && ['path', 'ellipse', 'rect'].includes(x.type)))
+      h += `<section class="ps"><button class="mini accent" data-cmd="cutShape" title="Remove the area of the selected shapes from the garment">Cut shape out of garment</button><p class="muted">The shapes are cut out of the garment${S.cutOpt.sym ? ' and mirrored to the other side' : ''} (change Mirror in the Cut away tool, C).</p></section>`;
+    if (!g && sel.some((x) => x.type === 'path' || x.type === 'group') && !sel.some((x) => App.garmentOf(x.id)))
+      h += `<section class="ps"><button class="mini accent" data-cmd="makeGarment" title="Turn a drawn outline into a real garment: measured, graded, in 3D">Make into garment…</button><p class="muted">Drew your own design? Select its outline (and any lines inside it) to turn it into a garment.</p></section>`;
     if (g) h += garmentSection(g);
     else if (pg.pxPerCm && wb.w && !(o.type === 'image' && o.realW)) h += `<section class="ps"><p class="muted realsize">Real size ≈ ${Templates.fmt(wb.w / pg.pxPerCm, S.doc.units)} × ${Templates.fmt(wb.h / pg.pxPerCm, S.doc.units)} at page scale</p></section>`;
     if (o.type !== 'image' && o.type !== 'text') h += materialSection(sel);
@@ -782,6 +843,8 @@
       if (b.dataset.action === 'gReset' && g0) { g0.garment.adj = {}; App.regenGarment(g0); return App.commit(); }
       if (b.dataset.action === 'gChart' && g0) return sizeChartDialog(g0);
       if (b.dataset.action === 'g3d' && g0) return Fitting.open(g0.id);
+      if (b.dataset.action === 'gUnwarp' && g0) { App.clearReshape(g0); return App.commit(); }
+      if (b.dataset.action === 'gWarp') return UI.setTool('reshape');
       if (b.dataset.matsw) { panelState.mat.color = b.dataset.matsw; return applyMat(); }
       if (b.dataset.action === 'applyMat') return applyMat();
       const im = App.selObjs()[0];
@@ -1543,6 +1606,11 @@
         const s = e.shiftKey ? 10 : 1;
         return App.nudge(k === 'ArrowLeft' ? -s : k === 'ArrowRight' ? s : 0, k === 'ArrowUp' ? -s : k === 'ArrowDown' ? s : 0);
       }
+      if (S.tool === 'reshape' && (k === '[' || k === ']')) {
+        S.reshape.r = A.clamp(+(S.reshape.r * (k === ']' ? 1.2 : 0.83)).toFixed(1), 2, 30);
+        App.renderOverlay();
+        return buildOptions();
+      }
       if (S.tool === 'brush' && (k === '[' || k === ']')) {
         S.brush.size = A.clamp(+(S.brush.size * (k === ']' ? 1.25 : 0.8)).toFixed(1), 0.5, 120);
         return buildOptions();
@@ -1551,7 +1619,7 @@
       if (e.shiftKey && lower === 'h') return UI.cmd('flipH');
       if (e.shiftKey && lower === 'v') return UI.cmd('flipV');
       if (k === '?') return shortcutsDialog();
-      const toolKeys = { u: 'ruler', v: 'select', a: 'direct', p: 'pen', b: 'brush', r: 'rect', e: 'ellipse', l: 'line', t: 'text', k: 'bucket', i: 'eyedropper', h: 'hand', z: 'zoom' };
+      const toolKeys = { u: 'ruler', v: 'select', a: 'direct', w: 'reshape', c: 'scissors', p: 'pen', b: 'brush', r: 'rect', e: 'ellipse', l: 'line', t: 'text', k: 'bucket', i: 'eyedropper', h: 'hand', z: 'zoom' };
       if (toolKeys[lower] && !e.altKey) return UI.setTool(toolKeys[lower]);
       if (lower === 'm') return UI.cmd('symmetry');
       if (lower === 'x') {
