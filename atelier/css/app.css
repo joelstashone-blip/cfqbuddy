@@ -292,8 +292,8 @@ table.chart .cur { background: rgba(224,69,123,.16); color: #fff; }
 
 /* ---- 3D fitting room & custom figure ---- */
 .modal.fit3d { width: min(1400px, 100%); height: calc(100vh - 40px); }
-.modal.fit3d .mbody { padding: 0; flex: 1; min-height: 0; overflow: hidden; }
-.fit3d-wrap { display: grid; grid-template-columns: 300px 1fr; height: 100%; }
+.modal.fit3d .mbody { padding: 0; flex: 1; min-height: 0; overflow: hidden; position: relative; display: block; }
+.fit3d-wrap { display: grid; grid-template-columns: 300px 1fr; grid-template-rows: minmax(0, 1fr); position: absolute; inset: 0; }
 .fit-side { overflow-y: auto; padding: 4px 16px 16px; display: grid; gap: 10px; align-content: start; border-right: 1px solid var(--line); }
 .fit-side section { display: grid; gap: 7px; }
 .fit-side h5 { margin: 8px 0 0; }
@@ -324,3 +324,19 @@ details.bm summary { cursor: pointer; color: #c9c9d2; font-size: 12.5px; padding
 .figdlg { display: grid; grid-template-columns: 300px 1fr; gap: 12px; height: min(640px, calc(100vh - 200px)); }
 .figdlg .fit-side { border-right: 0; padding: 0 4px 0 0; }
 .figprev { background: #f4f1ec; border-radius: 10px; padding: 12px; min-height: 0; }
+
+/* fitting room: editing the worn garment */
+.fit-tip {
+  position: absolute; pointer-events: none; z-index: 3;
+  background: rgba(20, 18, 22, 0.88); color: #fff; font-size: 12px; font-weight: 600;
+  padding: 5px 9px; border-radius: 7px; white-space: nowrap; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+.fit-side .epoms { display: grid; gap: 4px; margin: 6px 0 8px; }
+.fit-side .epom { display: grid; grid-template-columns: 1fr 24px 64px 24px 22px; align-items: center; gap: 4px; font-size: 12px; }
+.fit-side .epom span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fit-side .epom input { width: 100%; padding: 3px 5px; text-align: right; }
+.fit-side .epom button.mini { padding: 2px 0; min-width: 0; text-align: center; }
+.fit-side .epom em { font-style: normal; opacity: 0.6; font-size: 11px; }
+.fit-side .epom.ro { grid-template-columns: 1fr 64px 22px; opacity: 0.6; }
+.fit-side .fit-note { font-size: 11px; line-height: 1.4; margin-top: 6px; }
+.fit-side .gname { margin: 0 0 6px; font-size: 12px; }

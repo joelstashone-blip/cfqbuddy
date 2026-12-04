@@ -749,26 +749,251 @@
     if (!window.THREE) return UI.toast('3D is not available in this window.');
     const THREE = window.THREE;
     const m = Fit.settings();
-    const gs = garmentsOnPage();
+    let gs = garmentsOnPage();
     const sel = new Set();
     const picked = focusId ? App.garmentOf(focusId) : null;
     if (picked) sel.add(picked.id);
     else App.selObjs().forEach((o) => { const g = App.garmentOf(o.id); if (g) sel.add(g.id); });
     if (!sel.size) gs.slice(0, 2).forEach((g) => sel.add(g.id));
-    const st = { fitmap: false, spin: false, sims: [], building: 0 };
-    let renderer, scene, camera, controls, bodyGroup, clothGroup, raf, M, floor, shadow;
+    const st = { fitmap: false, spin: false, sims: [], building: 0, active: picked ? picked.id : [...sel][0] || null, handles: [], drag: null, settled: false };
+    let renderer, scene, camera, controls, bodyGroup, clothGroup, handleGroup, raf, M, floor, shadow, sideEl;
+    const u = () => S.doc.units || 'cm';
+    const gById = (id) => gs.find((g) => g.id === id);
+    const activeG = () => (st.active && sel.has(st.active) && gById(st.active)) || gs.find((g) => sel.has(g.id)) || null;
+
+    /* ---- editing the worn garment: every change goes to the design itself ---- */
+    function editPanel() {
+      const g = activeG();
+      if (!g) return '<p class="muted">Put on a garment to edit it here.</p>';
+      st.active = g.id;
+      const G = g.garment, ms = App.measure(g), un = u();
+      const beh = Fit.behaviour(g, S.doc), fab = beh.fab, matId = beh.mat ? beh.mat.id : '';
+      const col = fab ? fab.colors[0] : '#9cc3e4';
+      const cats = [...new Set(Fabrics.materials.map((x) => x.cat))];
+      const worn = gs.filter((x) => sel.has(x.id));
+      return `${worn.length > 1 ? `<div class="row"><select class="full" data-eact>${worn.map((x) => `<option value="${x.id}" ${x.id === g.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>` : `<p class="gname"><b>${esc(g.name)}</b></p>`}
+        <div class="seg full">${Templates.FITS.map(([k, n]) => `<button data-efit="${k}" class="${G.fit === k ? 'on' : ''}" title="${n}">${n.replace('swear', '')}</button>`).join('')}</div>
+        <div class="row"><label>Size <select data-esize>${Templates.SIZES.map((z) => `<option ${z === G.size ? 'selected' : ''}>${z}</option>`).join('')}</select></label></div>
+        <div class="epoms">${ms
+          .map((pm, i) => `<div class="epom${pm.param ? '' : ' ro'}"><span title="${esc(pm.label)}">${esc(pm.label)}</span>${pm.param ? `<button class="mini" data-estep="${i}" data-d="-1" title="Smaller">−</button>` : ''}<input type="number" step="${un === 'in' ? 0.25 : 0.5}" min="0" data-epom="${i}" value="${Templates.toUnits(pm.value, un)}" ${pm.param ? '' : 'readonly'}>${pm.param ? `<button class="mini" data-estep="${i}" data-d="1" title="Bigger">+</button>` : ''}<em>${un}</em></div>`)
+          .join('')}</div>
+        <div class="row"><select class="full" data-emat><option value="">No material</option>${cats.map((c) => `<optgroup label="${c}">${Fabrics.materials.filter((x) => x.cat === c).map((x) => `<option value="${x.id}" ${x.id === matId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
+        <div class="row"><input type="color" data-ecol value="${col}"><span class="muted">${esc(Fabrics.colorName(col))}</span></div>
+        <div class="row wrap"><button class="mini" data-eundo title="Undo (⌘Z)" ${App.canUndo() ? '' : 'disabled'}>Undo</button><button class="mini" data-eredo title="Redo (⇧⌘Z)" ${App.canRedo() ? '' : 'disabled'}>Redo</button><button class="mini" data-ereset title="Back to the standard ${esc(G.size)} measurements">Reset</button></div>
+        <p class="muted fit-note">Changes are made to your design: the flat on the page redraws to match. Drag the pink handles on the figure to change length, sleeves and width.</p>`;
+    }
+    function refreshSide() {
+      if (!sideEl) return;
+      const open = sideEl.querySelector('details.bm') && sideEl.querySelector('details.bm').open;
+      const scroll = sideEl.scrollTop;
+      sideEl.innerHTML = side();
+      if (open) sideEl.querySelector('details.bm').open = true;
+      sideEl.scrollTop = scroll;
+      report();
+    }
+    /* after any change to the design: record it (undo), redraw the page, re-drape */
+    const redrape = A.debounce(() => rebuild(true), 350);
+    function designChanged() {
+      S.doc.fit = m;
+      App.commit();
+      gs = garmentsOnPage();
+      refreshSide();
+      hideHandles();
+      status('Re-cutting…');
+      redrape();
+    }
+    function historyMove(dir) {
+      if (!(dir < 0 ? App.canUndo() : App.canRedo())) return UI.toast(dir < 0 ? 'Nothing to undo' : 'Nothing to redo');
+      dir < 0 ? App.undo() : App.redo();
+      S.doc.fit = m;
+      gs = garmentsOnPage();
+      for (const id of [...sel]) if (!gById(id)) sel.delete(id);
+      refreshSide();
+      hideHandles();
+      status('Re-cutting…');
+      redrape();
+    }
+    function setPom(g, i, cm) {
+      if (!App.setMeasure(g, i, cm)) { UI.toast('That measurement follows the others and can’t be changed directly.'); return false; }
+      const got = App.measure(g)[i];
+      if (got && Math.abs(got.value - cm) > 0.3) UI.toast(`Closest possible: ${Templates.fmt(got.value, u())}`);
+      return true;
+    }
+    function setMaterial(g, matId, color) {
+      const beh = Fit.behaviour(g, S.doc), fab = beh.fab;
+      if (!matId) { App.applyMaterial([g], { type: 'solid', color: color || (fab ? fab.colors[0] : '#9cc3e4') }); return; }
+      const mat = Fabrics.material(matId);
+      const print = fab && beh.mat && fab.kind !== beh.mat.tex ? fab.kind : 'none';
+      const f = Fabrics.forMaterial(S.doc, matId, color || (fab ? fab.colors[0] : '#9cc3e4'), print, fab && fab.colors[1]);
+      App.applyMaterial([g], { type: 'fabric', fabric: f.id });
+      return mat;
+    }
+
+    /* ---- handles on the figure ---- */
+    const HANDLE_KINDS = [
+      { kind: 'len', params: ['length', 'inseam'], f: 1 },
+      { kind: 'sleeve', params: ['sleeve'], f: 1 },
+      { kind: 'width', params: ['chest', 'hip', 'waist'], f: 2 },
+    ];
+    function nearestVert(P, x, y) {
+      let best = -1, bd = Infinity;
+      P.verts.forEach((v, i) => { const d = (v.x - x) ** 2 + (v.y - y) ** 2; if (d < bd) { bd = d; best = i; } });
+      return best;
+    }
+    function hideHandles() {
+      st.handles = [];
+      if (handleGroup) { handleGroup.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); handleGroup.clear(); }
+      st.settled = false;
+    }
+    function placeHandles() {
+      hideHandles();
+      st.settled = true;
+      const sim = st.sims.find((s) => s.cloth.g.id === st.active);
+      if (!sim || !handleGroup) return;
+      const c = sim.cloth, P = c.P, N = P.named, g = c.g, ms = App.measure(g);
+      const at = (v) => new THREE.Vector3(c.pos[v * 3], c.pos[v * 3 + 1], c.pos[v * 3 + 2]);
+      for (const hk of HANDLE_KINDS) {
+        let i = -1, key = null;
+        for (const k of hk.params) { i = ms.findIndex((pm) => pm.param === k); if (i >= 0) { key = k; break; } }
+        if (i < 0) continue;
+        let v = -1, axis = null;
+        if (hk.kind === 'len') {
+          if (key === 'inseam') { if (!N.HI) continue; v = nearestVert(P, N.HI.x, N.HI.y); }
+          else {
+            const maxy = P.bounds.maxy;
+            let bx = Infinity;
+            P.verts.forEach((q, j) => { if (q.y > maxy - P.h * 0.7 && Math.abs(q.x) < bx) { bx = Math.abs(q.x); v = j; } });
+          }
+          axis = new THREE.Vector3(0, -1, 0);
+        } else if (hk.kind === 'sleeve') {
+          if (!N.SO || !N.SP) continue;
+          v = nearestVert(P, N.SO.x, N.SO.y);
+          const a = at(nearestVert(P, N.SP.x, N.SP.y));
+          axis = at(v).sub(a).normalize();
+        } else {
+          const nm = key === 'chest' ? 'UA' : key === 'hip' ? 'HIP' : N.WA ? 'WA' : 'WT';
+          if (!N[nm]) continue;
+          v = nearestVert(P, N[nm].x, N[nm].y + (nm === 'UA' ? 2 : 0));
+          axis = new THREE.Vector3(1, 0, 0);
+        }
+        if (v < 0) continue;
+        const pos = at(v);
+        const h = new THREE.Mesh(new THREE.SphereGeometry(1.5, 20, 14), new THREE.MeshBasicMaterial({ color: '#e0457b', depthTest: false, transparent: true, opacity: 0.95 }));
+        const ring = new THREE.Mesh(new THREE.SphereGeometry(2.1, 20, 14), new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true, opacity: 0.85 }));
+        h.renderOrder = 1001; ring.renderOrder = 1000;
+        h.position.copy(pos); ring.position.copy(pos);
+        handleGroup.add(ring, h);
+        st.handles.push({ mesh: h, ring, home: pos.clone(), axis, i, f: hk.f, label: ms[i].label, value: ms[i].value, g });
+      }
+    }
+    function screenOf(p) {
+      const r = renderer.domElement.getBoundingClientRect();
+      const q = p.clone().project(camera);
+      return { x: (q.x * 0.5 + 0.5) * r.width, y: (-q.y * 0.5 + 0.5) * r.height };
+    }
+    const ray = () => new THREE.Raycaster();
+    function pointerNDC(e) {
+      const r = renderer.domElement.getBoundingClientRect();
+      return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    }
+    function hitHandle(e) {
+      if (!st.handles.length) return null;
+      const rc = ray();
+      rc.setFromCamera(pointerNDC(e), camera);
+      const hit = rc.intersectObjects(st.handles.map((h) => h.ring), false)[0];
+      return hit ? st.handles.find((h) => h.ring === hit.object) : null;
+    }
+    function tip(text, e) {
+      const el = document.getElementById('fitTip');
+      if (!el) return;
+      el.hidden = !text;
+      if (!text) return;
+      el.textContent = text;
+      const r = renderer.domElement.getBoundingClientRect();
+      el.style.left = e.clientX - r.left + 16 + 'px';
+      el.style.top = e.clientY - r.top - 10 + 'px';
+    }
+    function bindStage() {
+      const cv = renderer.domElement;
+      let down = null;
+      cv.addEventListener('pointerdown', (e) => {
+        down = { x: e.clientX, y: e.clientY };
+        const h = e.button === 0 && hitHandle(e);
+        if (!h) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        controls.enabled = false;
+        cv.setPointerCapture(e.pointerId);
+        const s0 = screenOf(h.home), s1 = screenOf(h.home.clone().addScaledVector(h.axis, 10));
+        st.drag = { h, x: e.clientX, y: e.clientY, dir: { x: (s1.x - s0.x) / 10, y: (s1.y - s0.y) / 10 }, d: 0 };
+      }, true);
+      cv.addEventListener('pointermove', (e) => {
+        const D = st.drag;
+        if (!D) { cv.style.cursor = hitHandle(e) ? 'grab' : ''; return; }
+        cv.style.cursor = 'grabbing';
+        const L2 = D.dir.x ** 2 + D.dir.y ** 2 || 1;
+        const d = ((e.clientX - D.x) * D.dir.x + (e.clientY - D.y) * D.dir.y) / L2;
+        D.d = Math.max(-D.h.value / D.h.f + 2, d);
+        const p = D.h.home.clone().addScaledVector(D.h.axis, D.d);
+        D.h.mesh.position.copy(p); D.h.ring.position.copy(p);
+        if (!D.line) {
+          D.line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([D.h.home, p]), new THREE.LineDashedMaterial({ color: '#e0457b', dashSize: 1.2, gapSize: 0.8, depthTest: false }));
+          D.line.renderOrder = 999;
+          handleGroup.add(D.line);
+        }
+        D.line.geometry.setFromPoints([D.h.home, p]);
+        D.line.computeLineDistances();
+        const nv = D.h.value + D.d * D.h.f;
+        tip(`${D.h.label}: ${Templates.fmt(D.h.value, u())} → ${Templates.fmt(nv, u())}`, e);
+      });
+      const end = (e) => {
+        const D = st.drag;
+        if (D) {
+          st.drag = null;
+          controls.enabled = true;
+          tip('');
+          cv.style.cursor = '';
+          if (D.line) { handleGroup.remove(D.line); D.line.geometry.dispose(); }
+          if (Math.abs(D.d) < 0.3) { D.h.mesh.position.copy(D.h.home); D.h.ring.position.copy(D.h.home); return; }
+          if (setPom(D.h.g, D.h.i, D.h.value + D.d * D.h.f)) designChanged();
+          return;
+        }
+        // a click (not an orbit drag) on a garment picks it for editing
+        if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4 || !clothGroup) return;
+        const rc = ray();
+        rc.setFromCamera(pointerNDC(e), camera);
+        const hit = rc.intersectObjects(clothGroup.children, false)[0];
+        if (!hit || !hit.object.userData.gid) return;
+        if (st.active !== hit.object.userData.gid) {
+          st.active = hit.object.userData.gid;
+          S.sel = [st.active];
+          refreshSide();
+          if (st.settled) placeHandles();
+        }
+        flash(st.active);
+      };
+      cv.addEventListener('pointerup', end);
+      cv.addEventListener('pointercancel', end);
+    }
+    function flash(gid) {
+      const ms = clothGroup ? clothGroup.children.filter((o) => o.userData.gid === gid) : [];
+      ms.forEach((o) => { if (o.material.emissive) o.material.emissive.set('#5a2036'); });
+      setTimeout(() => ms.forEach((o) => o.material.emissive && o.material.emissive.set('#000000')), 450);
+    }
 
     const side = () => `
       <section><h5>Figure</h5>${bodyControls(m)}</section>
       <section><h5>Wear</h5>${gs.length ? gs.map((g) => `<label class="chk wear"><input type="checkbox" data-wear="${g.id}" ${sel.has(g.id) ? 'checked' : ''}> ${esc(g.name)}</label>`).join('') : '<p class="muted">No garments on this page yet. Add one from the Library, choose its material, then come back.</p>'}
-        <div id="fitReport"></div></section>
+</section>
+      <section><h5>Edit garment</h5><div id="fitEdit">${editPanel()}</div></section>
+      <section><h5>Fit</h5><div id="fitReport"></div></section>
       <section><h5>View</h5>
         <div class="row wrap"><button class="mini" data-view="front">Front</button><button class="mini" data-view="three">¾</button><button class="mini" data-view="side">Side</button><button class="mini" data-view="back">Back</button></div>
         <div class="row wrap"><label class="chk"><input type="checkbox" data-opt="spin"> Turntable</label><label class="chk"><input type="checkbox" data-opt="fitmap"> Fit map</label></div>
         <p class="muted" id="fitLegend" hidden><span class="fm loose"></span> loose <span class="fm ok"></span> relaxed <span class="fm snug"></span> snug <span class="fm tight"></span> tight</p></section>
       <section><h5>Use it</h5><div class="row wrap"><button class="mini accent" data-act="redrape">Drape again</button><button class="mini" data-act="snap">Add image to page</button><button class="mini" data-act="croquis">Add 2D figure to page</button><button class="mini" data-act="png">Download image</button></div></section>`;
 
-    const body = `<div class="fit3d-wrap"><aside class="fit-side" id="fitSide">${side()}</aside><div class="fit-stage"><div id="fitCanvas"></div><div class="fit-status" id="fitStatus">Building…</div><p class="fit-hint">Drag to turn · scroll to zoom · right-drag to move</p></div></div>`;
+    const body = `<div class="fit3d-wrap"><aside class="fit-side" id="fitSide">${side()}</aside><div class="fit-stage"><div id="fitCanvas"></div><div class="fit-status" id="fitStatus">Building…</div><div class="fit-tip" id="fitTip" hidden></div><p class="fit-hint">Click a garment to edit it · drag the pink handles to change it · drag elsewhere to turn · scroll to zoom</p></div></div>`;
 
     UI._onModal = (w) => {
       UI._onModal = null;
@@ -809,6 +1034,8 @@
       floor = new THREE.Mesh(new THREE.CircleGeometry(160, 64), new THREE.MeshStandardMaterial({ color: '#cfc9c1', roughness: 1 }));
       floor.rotation.x = -PI / 2;
       scene.add(floor);
+      handleGroup = new THREE.Group();
+      scene.add(handleGroup);
       const resize = () => {
         const r = host.getBoundingClientRect();
         renderer.setSize(r.width, r.height, false);
@@ -825,6 +1052,17 @@
       setView('three');
       loop();
       bindSide(w);
+      bindStage();
+      // read-only peek used by automated checks
+      Fit._live = { handles: () => { const r = renderer.domElement.getBoundingClientRect(); return st.handles.map((h) => { const p = screenOf(h.home); return { label: h.label, value: h.value, x: r.left + p.x, y: r.top + p.y }; }); }, active: () => st.active, settled: () => st.settled };
+      const keys = (e) => {
+        if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z' || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+        e.preventDefault(); e.stopPropagation();
+        historyMove(e.shiftKey ? 1 : -1);
+      };
+      document.addEventListener('keydown', keys, true);
+      const c0 = st.cleanup;
+      st.cleanup = () => { document.removeEventListener('keydown', keys, true); c0(); };
     };
 
     const status = (t) => { const s = document.getElementById('fitStatus'); if (s) { s.textContent = t; s.hidden = !t; } };
@@ -841,6 +1079,8 @@
 
     async function rebuild(shape) {
       const token = ++st.building;
+      gs = garmentsOnPage();
+      hideHandles();
       M = BodyModel.build(m);
       if (bodyGroup) { scene.remove(bodyGroup); bodyGroup.traverse((o) => o.geometry && o.geometry.dispose()); }
       bodyGroup = buildBodyMeshes(THREE, M, m);
@@ -861,7 +1101,7 @@
         const [tf, tb] = await Promise.all([panelTexture(THREE, g, cloth.P, true), panelTexture(THREE, g, cloth.P, false)]);
         if (token !== st.building) return;
         const meshes = clothMesh(THREE, cloth, tf, tb);
-        meshes.forEach((mm) => clothGroup.add(mm));
+        meshes.forEach((mm) => { mm.userData.gid = g.id; clothGroup.add(mm); });
         st.sims.push({ cloth, meshes });
         pushPositions({ cloth, meshes });
       }
@@ -931,7 +1171,9 @@
         const first = st.sims[0].cloth;
         if (running) status(first.step < Fit.Cloth.SEW ? 'Sewing…' : 'Draping…');
         else if (document.getElementById('fitStatus') && !document.getElementById('fitStatus').hidden) status('');
+        if (!running && !st.settled && !st.drag) placeHandles();
       }
+      for (const h of st.handles) { const k = camera.position.distanceTo(h.mesh.position) * 0.0045; h.mesh.scale.setScalar(k); h.ring.scale.setScalar(k); }
       controls.autoRotate = st.spin;
       controls.autoRotateSpeed = 2.2;
       controls.update();
@@ -962,16 +1204,22 @@
     }
 
     function bindSide(w) {
-      const sideEl = $('#fitSide', w);
+      sideEl = $('#fitSide', w);
       const reb = A.debounce((shape) => { rebuild(shape); }, 250);
       const onInput = (e, commit) => {
         const t = e.target;
-        if (t.dataset.wear && commit) { t.checked ? sel.add(t.dataset.wear) : sel.delete(t.dataset.wear); return rebuild(true); }
+        if (t.dataset.wear && commit) { t.checked ? sel.add(t.dataset.wear) : sel.delete(t.dataset.wear); if (t.checked) st.active = t.dataset.wear; refreshSide(); return rebuild(true); }
+        const g = activeG();
+        if (t.dataset.eact != null) { if (commit) { st.active = t.value; S.sel = [t.value]; refreshSide(); placeHandles(); flash(t.value); } return; }
+        if (g && t.dataset.epom != null) { if (commit && setPom(g, +t.dataset.epom, Templates.fromUnits(+t.value, u()))) designChanged(); return; }
+        if (g && t.dataset.esize != null) { if (commit) { g.garment.size = t.value; App.regenGarment(g); designChanged(); } return; }
+        if (g && t.dataset.emat != null) { if (commit) { setMaterial(g, t.value); designChanged(); } return; }
+        if (g && t.dataset.ecol != null) { if (commit) { setMaterial(g, Fit.behaviour(g, S.doc).mat ? Fit.behaviour(g, S.doc).mat.id : '', t.value); designChanged(); } return; }
         if (t.dataset.opt) { st[t.dataset.opt] = t.checked; if (t.dataset.opt === 'fitmap') { st.sims.forEach(pushPositions); $('#fitLegend', w).hidden = !t.checked; } return; }
         const r = handleBodyInput(m, t, commit);
         if (!r) return;
         S.dirty = true;
-        if (commit) sideEl.innerHTML = side();
+        if (commit) refreshSide();
         reb(r === 'shape');
       };
       sideEl.addEventListener('input', (e) => onInput(e, false));
@@ -979,8 +1227,18 @@
       sideEl.addEventListener('click', async (e) => {
         const b = e.target.closest('button');
         if (!b) return;
+        const g = activeG();
+        if (g && b.dataset.efit) { g.garment.fit = b.dataset.efit; App.regenGarment(g); return designChanged(); }
+        if (g && b.dataset.estep != null) {
+          const i = +b.dataset.estep, cur = App.measure(g)[i];
+          if (cur && setPom(g, i, cur.value + +b.dataset.d * (u() === 'in' ? 1.27 : 1))) designChanged();
+          return;
+        }
+        if (g && b.dataset.ereset != null) { g.garment.adj = {}; App.regenGarment(g); return designChanged(); }
+        if (b.dataset.eundo != null) return historyMove(-1);
+        if (b.dataset.eredo != null) return historyMove(1);
         const r = handleBodyClick(m, b);
-        if (r) { S.dirty = true; sideEl.innerHTML = side(); return rebuild(r === 'shape'); }
+        if (r) { S.dirty = true; refreshSide(); return rebuild(r === 'shape'); }
         if (b.dataset.view) return setView(b.dataset.view);
         if (b.dataset.act === 'redrape') return rebuild(true);
         if (b.dataset.act === 'snap') {
