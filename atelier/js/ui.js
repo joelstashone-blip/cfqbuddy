@@ -86,7 +86,7 @@
     text: 'Click to type · click existing text to edit · Esc to finish',
     bucket: 'Click any shape to fill it with the current fill — pick a colour or a fabric first',
     eyedropper: 'Click a shape to copy its fill and stroke · with something selected, the selection takes the style',
-    ruler: 'Drag to measure in real centimetres or inches — over a garment or croquis it uses that piece’s true scale · Shift snaps to 45°',
+    ruler: 'Drag to measure in real centimetres or inches — over a garment, croquis or scaled photo it uses that piece’s true scale · Shift snaps to 45°',
     hand: 'Drag to move around · hold Space with any tool',
     zoom: 'Click to zoom in · Alt-click to zoom out · pinch or ⌘-scroll anywhere',
   };
@@ -138,6 +138,8 @@
       ['Save as…', 'saveAs', SH + CMD + 'S'],
       '-',
       ['Place image…', 'place', SH + CMD + 'P'],
+      ['Import garment photo (to scale)…', 'importPhoto', ''],
+      ['Add ruler scale bar', 'scaleBar', ''],
       ['Export…', 'export', CMD + 'E'],
       ['Tech pack…', 'techpack', SH + CMD + 'T'],
     ]],
@@ -206,6 +208,8 @@
       save: () => save(false),
       saveAs: () => save(true),
       place: placeImageDialog,
+      importPhoto: importPhotoDialog,
+      scaleBar: scaleBarDialog,
       export: exportDialog,
       techpack: () => TechPack.open(),
       undo: App.undo,
@@ -341,6 +345,7 @@
 
   UI.setTool = (t) => {
     if (S.pen && t !== 'pen') App.finishPen();
+    if (t !== 'ruler') S.calib = null;
     S.tool = t;
     S.nodeSel = -1;
     S.hover = null;
@@ -400,7 +405,7 @@
       h += `<select data-ts="weight">${[300, 400, 500, 600, 700, 800].map((w) => `<option ${+S.textStyle.weight === w ? 'selected' : ''}>${w}</option>`).join('')}</select>`;
     } else if (['rect', 'ellipse', 'line', 'pen'].includes(t)) {
       h += `<label>Stroke <input type="number" min="0" max="100" step="0.5" value="${S.style.stroke.width}" data-st="width"></label>`;
-      h += `<select data-st="dash">${DASHES.map(([v, n]) => `<option value="${v}" ${S.style.stroke.dash === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+      h += `<select data-st="dash">${dashOptions(S.style.stroke.dash)}</select>`;
     }
     h += `<span class="hint">${HINTS[t] || ''}</span><span class="grow"></span>`;
     h += `<button class="pill${S.showDims ? ' on accent' : ''}" data-cmd="dims" title="Show real measurements on garments (${SH}M)">Measurements</button>`;
@@ -410,13 +415,8 @@
     h += `<button class="pill${S.symmetry ? ' on accent' : ''}" data-cmd="symmetry" title="Symmetry (M)">Symmetry</button>`;
     ob.innerHTML = h;
   }
-  const DASHES = [
-    ['solid', 'Solid line'],
-    ['stitch', 'Topstitch'],
-    ['dashed', 'Dashed'],
-    ['long', 'Long dash'],
-    ['dotted', 'Dotted'],
-  ];
+  const dashOptions = (cur) =>
+    Stitches.GROUPS.map((g) => `<optgroup label="${g}">${Stitches.list.filter((x) => x[2] === g).map(([v, n]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${n}</option>`).join('')}</optgroup>`).join('');
 
   function bindOptions() {
     const ob = $('#optionsbar');
@@ -553,7 +553,7 @@
           'New shapes use',
           `<p class="muted">Fill</p>${fillEditor(S.style.fill, 'default')}
            <p class="muted">Stroke</p><div class="row"><input type="color" data-def="stroke.color" value="${S.style.stroke.color === 'none' ? '#000000' : S.style.stroke.color}"><label>Width <input type="number" min="0" step="0.5" data-def="stroke.width" value="${S.style.stroke.width}"></label></div>
-           <select class="full" data-def="stroke.dash">${DASHES.map(([v, n]) => `<option value="${v}" ${S.style.stroke.dash === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`
+           <select class="full" data-def="stroke.dash">${dashOptions(S.style.stroke.dash)}</select>`
         ) +
         `<section class="ps tips"><h4>Getting started</h4><p>Open <b>Library</b> below and add a croquis or a garment flat, then pick a fabric and click shapes with the <b>Fill bucket</b> (K). Turn on <b>Symmetry</b> (M) to draw both sides of a garment at once.</p></section>`;
       el.dataset.mode = 'page';
@@ -579,7 +579,7 @@
     );
     const g = one ? App.garmentOf(o.id) : null;
     if (g) h += garmentSection(g);
-    else if (pg.pxPerCm && wb.w) h += `<section class="ps"><p class="muted realsize">Real size ≈ ${Templates.fmt(wb.w / pg.pxPerCm, S.doc.units)} × ${Templates.fmt(wb.h / pg.pxPerCm, S.doc.units)} at page scale</p></section>`;
+    else if (pg.pxPerCm && wb.w && !(o.type === 'image' && o.realW)) h += `<section class="ps"><p class="muted realsize">Real size ≈ ${Templates.fmt(wb.w / pg.pxPerCm, S.doc.units)} × ${Templates.fmt(wb.h / pg.pxPerCm, S.doc.units)} at page scale</p></section>`;
     if (o.type !== 'image' && o.type !== 'text') h += materialSection(sel);
     if (o.type !== 'image') {
       h += propsSection(o.type === 'group' ? 'Fill (shapes inside)' : 'Fill', fillEditor(leaf.fill));
@@ -588,7 +588,8 @@
       h += propsSection(
         'Stroke',
         `<div class="row"><label class="chk"><input type="checkbox" data-strokeon ${on ? 'checked' : ''}> On</label><input type="color" data-p="stroke.color" value="${on ? st.color : '#1a1a1a'}"><label>Width <input type="number" min="0" step="0.25" data-p="stroke.width" value="${st.width || 0}"></label></div>
-         <select class="full" data-p="stroke.dash">${DASHES.map(([v, n]) => `<option value="${v}" ${st.dash === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`
+         <select class="full" data-p="stroke.dash">${dashOptions(st.dash)}</select>
+         ${st.dash && st.dash !== 'solid' ? `<div class="stitch-prev">${Stitches.preview(st.dash, on ? st.color : '#1a1a1a')}<p class="muted">${esc((Stitches.get(st.dash) || [])[3] || '')}</p></div>` : ''}`
       );
     }
     if (one && o.type === 'text')
@@ -602,6 +603,20 @@
       );
     if (one && o.type === 'rect') h += propsSection('Corners', `<label class="full">Radius <input type="number" min="0" data-p="r" value="${o.r || 0}"></label>`);
     if (one && o.type === 'image') {
+      const cmU = App.photoCm(o);
+      h += propsSection(
+        'Real-world scale',
+        cmU
+          ? `<p class="realsize">The whole photo is <b>${Templates.fmt(o.realW, S.doc.units)} × ${Templates.fmt((o.realW * o.h) / o.w, S.doc.units)}</b>. Use the Ruler (U) on it to measure in real units.</p>
+             <div class="row wrap"><button class="mini" data-action="calib">Set scale again</button>${pg.pxPerCm ? '<button class="mini" data-action="matchScale">Match page scale</button>' : ''}<button class="mini" data-action="clearScale">Clear scale</button></div>`
+          : `<p class="muted">Photographed next to a ruler or tape measure? Set the scale and you can measure the garment in centimetres or inches.</p>
+             <button class="mini accent full" data-action="calib">Set scale with ruler…</button>`
+      ) +
+      propsSection(
+        'Work from this photo',
+        `<div class="row wrap"><button class="mini" data-action="trace">Trace over it</button><button class="mini" data-cmd="scaleBar">Add scale bar</button></div>
+         <p class="muted">Trace over it locks the photo as a faded layer and switches to the Pen (P), so you can redraw the garment as an editable flat. Unlock it again in Layers.</p>`
+      );
       const a = o.adjust || {};
       const sl = (k, n, min, max, def) => `<label class="full">${n} <input type="range" min="${min}" max="${max}" data-adj="${k}" value="${a[k] ?? def}"></label>`;
       h += propsSection('Image adjustments', sl('brightness', 'Brightness', 0, 200, 100) + sl('contrast', 'Contrast', 0, 200, 100) + sl('saturate', 'Saturation', 0, 300, 100) + sl('gray', 'Greyscale', 0, 100, 0) + sl('sepia', 'Sepia', 0, 100, 0));
@@ -763,6 +778,18 @@
       if (b.dataset.action === 'gChart' && g0) return sizeChartDialog(g0);
       if (b.dataset.matsw) { panelState.mat.color = b.dataset.matsw; return applyMat(); }
       if (b.dataset.action === 'applyMat') return applyMat();
+      const im = App.selObjs()[0];
+      if (b.dataset.action === 'calib' && im) return App.startCalibration(im.id);
+      if (b.dataset.action === 'matchScale' && im) { App.matchPageScale(im.id); return App.commit(); }
+      if (b.dataset.action === 'clearScale' && im) { delete im.realW; return App.commit(); }
+      if (b.dataset.action === 'trace' && im) {
+        im.locked = true;
+        im.opacity = Math.min(im.opacity ?? 1, 0.5);
+        S.sel = [];
+        App.commit();
+        UI.setTool('pen');
+        return UI.toast('Photo locked and faded. Draw over it with the Pen; turn on Symmetry (M) for even garments.', 5000);
+      }
       if (b.dataset.align) return App.align(b.dataset.align);
       if (b.dataset.talign) {
         App.selObjs().forEach((o) => (o.align = b.dataset.talign));
@@ -873,6 +900,7 @@
         <div class="seg full">${Templates.FITS.map(([k, n]) => `<button data-libfit="${k}" class="${L.fit === k ? 'on' : ''}" title="${n}">${n.replace('swear', '')}</button>`).join('')}</div>
         <div class="row"><label>Size <select id="libSize">${Templates.SIZES.map((z) => `<option ${z === L.size ? 'selected' : ''}>${z}</option>`).join('')}</select></label>
         <input id="libSearch" type="search" placeholder="Search garments" value="${esc(L.q)}"></div>
+        <button class="mini" data-cmd="importPhoto" title="Place a photo of a garment and set its real size from a ruler in the picture">+ Garment photo to scale</button>
       </div><div id="libList">${libraryList()}</div>`;
   }
   function libraryList() {
@@ -911,6 +939,7 @@
     el.addEventListener('click', async (e) => {
       const b = e.target.closest('button,[data-id]');
       if (!b) return;
+      if (b.dataset.cmd) return UI.cmd(b.dataset.cmd);
       // layers
       if (b.dataset.vis) {
         const o = App.obj(b.dataset.vis);
@@ -1162,13 +1191,14 @@
     UI.status();
   };
 
-  UI.toast = (msg) => {
+  UI.toast = (msg, ms = 2600) => {
     const t = document.createElement('div');
     t.className = 'toast';
     t.textContent = msg;
     $('#toasts').appendChild(t);
-    setTimeout(() => t.classList.add('out'), 2600);
-    setTimeout(() => t.remove(), 3100);
+    setTimeout(() => t.classList.add('out'), ms);
+    setTimeout(() => t.remove(), ms + 500);
+    return t;
   };
 
   function contextMenu(x, y, items) {
@@ -1284,6 +1314,50 @@
     }
   }
   UI.save = save;
+
+  async function importPhotoDialog() {
+    const r = await Store.pick('image/*', 'dataURL');
+    if (!r) return;
+    await App.importPhoto(r.dataURL, (r.name || 'Garment photo').replace(/\.[^.]+$/, ''));
+  }
+  UI.importPhoto = importPhotoDialog;
+
+  /* after dragging the ruler along a known length in a photo */
+  UI.calibrateDialog = async (id, a, b) => {
+    const pg = App.page();
+    const u = S.doc.units || 'cm';
+    const v = await UI.modal(
+      'Set the photo’s real size',
+      `<p>How long is the line you just drew? Read it off the ruler or tape measure in the photo.</p>
+      <div class="row"><input type="number" id="calLen" min="0.1" step="0.1" value="${u === 'in' ? 4 : 10}" style="width:110px">
+        <select id="calUnit"><option value="cm" ${u !== 'in' ? 'selected' : ''}>cm</option><option value="in" ${u === 'in' ? 'selected' : ''}>inches</option></select></div>
+      ${pg.pxPerCm ? `<label class="chk"><input type="checkbox" id="calMatch" checked> Resize the photo to this page’s scale, so it lines up with garments from the Library</label>` : '<p class="muted">This will also set the scale for the page.</p>'}
+      <p class="muted">Tip: measure along the longest stretch of ruler you can see. The longer the line, the more accurate the scale.</p>`,
+      [{ label: 'Cancel', value: null }, { label: 'Set scale', primary: true, onClick: (w) => ({ len: +$('#calLen', w).value, unit: $('#calUnit', w).value, match: $('#calMatch', w) ? $('#calMatch', w).checked : false }) }]
+    );
+    if (!v || !(v.len > 0)) return;
+    const cm = Templates.fromUnits(v.len, v.unit);
+    if (!App.calibrate(id, a, b, cm, { matchPage: v.match })) return UI.toast('That line was too short — try again over a longer length.');
+    S.calib = null;
+    S.ruler = null;
+    S.sel = [id];
+    if (UI._calibToast) UI._calibToast.remove();
+    App.commit();
+    const o = App.obj(id);
+    UI.toast(`Scale set — the whole photo is ${Templates.fmt(o.realW, S.doc.units)} × ${Templates.fmt((o.realW * o.h) / o.w, S.doc.units)}. Measure with the Ruler (U), or trace over it.`, 6000);
+  };
+
+  async function scaleBarDialog() {
+    const pg = App.page();
+    if (!pg.pxPerCm) return UI.toast('Add a garment, a croquis, or a photo with its scale set first, so the ruler knows how big a centimetre is.', 5000);
+    const v = await UI.modal(
+      'Ruler scale bar',
+      `<p>Adds a ruler drawn at this page’s scale (1 cm = ${A.round(pg.pxPerCm, 2)} px). Put it next to your designs so printed sheets show their real size.</p>
+      <label>Length <select id="sbLen">${[5, 10, 15, 20, 30, 50, 100].map((n) => `<option value="${n}" ${n === 10 ? 'selected' : ''}>${n} cm</option>`).join('')}</select></label>`,
+      [{ label: 'Cancel', value: null }, { label: 'Add', primary: true, onClick: (w) => +$('#sbLen', w).value }]
+    );
+    if (v) App.addScaleBar(v);
+  }
 
   async function placeImageDialog() {
     const r = await Store.pick('image/*', 'dataURL');

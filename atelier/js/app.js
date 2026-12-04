@@ -164,16 +164,7 @@
   /* ================= rendering ================= */
   let stage, vp, content, overlay, pageBg, gridR, guides;
 
-  const dashArr = (s) => {
-    const w = s.width || 1;
-    switch (s.dash) {
-      case 'dashed': return `${w * 4} ${w * 3}`;
-      case 'dotted': return `0.01 ${w * 2.4}`;
-      case 'stitch': return `${Math.max(3, w * 3)} ${Math.max(2.5, w * 2.2)}`;
-      case 'long': return `${w * 10} ${w * 4}`;
-      default: return null;
-    }
-  };
+  const dashArr = (s) => Stitches.dash(s);
   const gradDef = (id, g) => {
     const a = ((g.angle || 0) * Math.PI) / 180, c = Math.cos(a) / 2, s = Math.sin(a) / 2;
     return `<linearGradient id="${id}" x1="${0.5 - c}" y1="${0.5 - s}" x2="${0.5 + c}" y2="${0.5 + s}"><stop offset="0" stop-color="${g.c1}"/><stop offset="1" stop-color="${g.c2}"/></linearGradient>`;
@@ -219,6 +210,22 @@
       return s;
     };
     const fs = () => ` fill="${paint(o.fill, o, defs, pre)}"` + strokeAttrs();
+    /* stitches drawn as geometry (zigzag, overlock, twin needle…) */
+    if (st && Stitches.isGeo(st.dash) && st.color !== 'none' && st.width > 0 && ['path', 'rect', 'ellipse'].includes(o.type)) {
+      const d =
+        o.type === 'path' ? A.nodesToD(o.nodes, o.closed) :
+        o.type === 'rect' ? `M${o.x} ${o.y}h${o.w}v${o.h}h${-o.w}Z` :
+        `M${o.cx - o.rx} ${o.cy}a${o.rx} ${o.ry} 0 1 0 ${2 * o.rx} 0a${o.rx} ${o.ry} 0 1 0 ${-2 * o.rx} 0Z`;
+      const closed = o.type !== 'path' || o.closed;
+      const oid = opt.exp ? '' : `data-oid="${o.id}" `;
+      let s2 = `<g ${common}>`;
+      if (closed && o.fill && o.fill.type !== 'none') s2 += `<path ${oid}d="${d}" fill="${paint(o.fill, o, defs, pre)}" stroke="none"/>`;
+      s2 += Stitches.geometry(d, st.dash, st.width)
+        .map((g) => `<path ${oid}d="${g.d}" fill="none" stroke="${st.color}" stroke-width="${g.width}" stroke-linecap="round" stroke-linejoin="round"${g.dash ? ` stroke-dasharray="${g.dash}"` : ''}${g.opacity ? ` stroke-opacity="${g.opacity}"` : ''}/>`)
+        .join('');
+      if (!opt.exp) s2 += `<path ${oid}d="${d}" fill="none" stroke="transparent" stroke-width="${10 / S.zoom}"/>`;
+      return s2 + '</g>';
+    }
     switch (o.type) {
       case 'path': {
         const d = A.nodesToD(o.nodes, o.closed);
@@ -411,7 +418,7 @@
       const a = toScreen(S.ruler.a), b = toScreen(S.ruler.b);
       const r = App.realDist(S.ruler.a, S.ruler.b);
       const L = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / L * 6, ny = (b.x - a.x) / L * 6;
-      const txt = r ? `${Templates.fmt(r.cm, S.doc.units)}  ·  ${r.src}` : `${Math.round(L / S.zoom)} px — add a garment or croquis to set a real scale`;
+      const txt = S.calib ? 'Release, then type how long this is' : r ? `${Templates.fmt(r.cm, S.doc.units)}  ·  ${r.src}` : `${Math.round(L / S.zoom)} px — add a garment or croquis to set a real scale`;
       h += `<path class="ov-ruler" d="M${a.x} ${a.y}L${b.x} ${b.y}M${a.x - nx} ${a.y - ny}L${a.x + nx} ${a.y + ny}M${b.x - nx} ${b.y - ny}L${b.x + nx} ${b.y + ny}"/>`;
       const tw = txt.length * 6.6 + 14;
       h += `<rect class="ov-rlab" x="${b.x + 10}" y="${b.y - 12}" width="${tw}" height="22" rx="6"/><text class="ov-rtxt" x="${b.x + 17}" y="${b.y + 3}">${A.esc(txt)}</text>`;
@@ -975,7 +982,11 @@
       return;
     }
     if (d.kind === 'brush') return finishBrush(d.pts);
-    if (d.kind === 'ruler') return renderOverlay();
+    if (d.kind === 'ruler') {
+      renderOverlay();
+      if (S.calib && Math.hypot(S.ruler.b.x - S.ruler.a.x, S.ruler.b.y - S.ruler.a.y) * S.zoom > 8) UI.calibrateDialog(S.calib.id, S.ruler.a, S.ruler.b);
+      return;
+    }
     if (d.kind === 'create') {
       const o = d.o;
       if (!d.moved || (o.type === 'rect' && o.w < 2 && o.h < 2) || (o.type === 'ellipse' && o.rx < 1 && o.ry < 1) || (o.type === 'path' && Math.hypot(o.nodes[1].x, o.nodes[1].y) < 2)) {
@@ -1515,7 +1526,7 @@
     const pg = page();
     let g = null;
     walk(pg.objects, (o) => {
-      if (o.type === 'group' && (o.garment || o.figure) && o.visible) {
+      if (((o.type === 'group' && (o.garment || o.figure)) || photoCm(o)) && o.visible) {
         const wb = worldBox(o.id);
         if (wb && a.x >= wb.x && a.x <= wb.x + wb.w && a.y >= wb.y && a.y <= wb.y + wb.h) g = o;
       }
@@ -1523,7 +1534,7 @@
     if (g) {
       const inv = M.inv(worldOf(g.id));
       const la = M.apply(inv, a), lb = M.apply(inv, b);
-      const cm = (g.garment || g.figure).cm;
+      const cm = g.type === 'image' ? photoCm(g) : (g.garment || g.figure).cm;
       return { cm: Math.hypot(lb.x - la.x, lb.y - la.y) * cm, src: g.name.split(' — ')[0] };
     }
     if (pg.pxPerCm) return { cm: Math.hypot(b.x - a.x, b.y - a.y) / pg.pxPerCm, src: 'page scale' };
@@ -1544,6 +1555,78 @@
     o.m = M.translate(c.x - w / 2, c.y - h / 2);
     App.add(o);
     App.commit();
+    return o;
+  };
+
+  /* ---------- garment photos with a real-world scale ---------- */
+  App.importPhoto = async (dataURL, name = 'Garment photo') => {
+    const o = await App.placeImage(dataURL);
+    o.name = 'Photo — ' + name;
+    o.photo = true;
+    App.startCalibration(o.id);
+    App.commit();
+    return o;
+  };
+  App.startCalibration = (id) => {
+    S.calib = { id };
+    S.sel = [id];
+    UI.setTool('ruler');
+    if (UI._calibToast) UI._calibToast.remove();
+    UI._calibToast = UI.toast('Set the scale: drag along the ruler or tape measure in the photo, over a length you know (e.g. 0 to 10 cm).', 7000);
+  };
+  /* cm per local unit of a calibrated image */
+  const photoCm = (o) => (o.type === 'image' && o.realW > 0 ? o.realW / o.w : 0);
+  App.photoCm = photoCm;
+  /* the scale bar has been dragged: a, b in page space, len in cm */
+  App.calibrate = (id, a, b, cm, { matchPage = true } = {}) => {
+    const o = obj(id), pg = page();
+    if (!o || !(cm > 0)) return false;
+    const inv = M.inv(worldOf(id));
+    const la = M.apply(inv, a), lb = M.apply(inv, b);
+    const dl = Math.hypot(lb.x - la.x, lb.y - la.y);
+    if (!(dl > 0.5)) return false;
+    o.realW = (cm * o.w) / dl;
+    const worldPerCm = Math.hypot(b.x - a.x, b.y - a.y) / cm;
+    if (!pg.pxPerCm) pg.pxPerCm = worldPerCm;
+    else if (matchPage) App.matchPageScale(id);
+    return true;
+  };
+  /* resize a calibrated photo so 1 cm in it equals 1 cm on the page (lines up with Library garments) */
+  App.matchPageScale = (id) => {
+    const o = obj(id), pg = page();
+    if (!o || !photoCm(o) || !pg.pxPerCm) return;
+    const W = worldOf(id);
+    const worldPerCm = Math.hypot(W[0], W[1]) / photoCm(o);
+    const f = pg.pxPerCm / worldPerCm;
+    const c = M.apply(W, { x: o.w / 2, y: o.h / 2 });
+    applyT(o, M.scale(f, f, c.x, c.y), o.m.slice(), parentWorld(id));
+  };
+  /* a vector ruler drawn at the page scale */
+  App.addScaleBar = (cm = 10) => {
+    const pg = page();
+    const k = pg.pxPerCm || 10;
+    const kids = [];
+    const H = 1.2 * k;
+    kids.push(A.newObj('rect', { name: 'Ruler body', x: 0, y: 0, w: cm * k, h: H, fill: { type: 'solid', color: '#f6e7a8' }, stroke: { color: '#1a1a1a', width: 1, dash: 'solid' } }));
+    const nodes = [];
+    let d = [];
+    for (let i = 0; i <= cm * 2; i++) {
+      const x = (i / 2) * k, len = i % 10 === 0 ? H * 0.6 : i % 2 === 0 ? H * 0.4 : H * 0.22;
+      d.push(A.newObj('path', { name: 'Tick', nodes: [{ x, y: 0 }, { x, y: len }], closed: false, fill: { type: 'none' }, stroke: { color: '#1a1a1a', width: 0.8, dash: 'solid' } }));
+    }
+    void nodes;
+    kids.push(A.newObj('group', { name: 'Ticks', children: d }));
+    const step = cm <= 10 ? 1 : cm <= 30 ? 5 : 10;
+    for (let i = 0; i <= cm; i += step) {
+      const t = A.newObj('text', { name: 'Label', text: String(i), font: "-apple-system, 'Helvetica Neue', Arial, sans-serif", size: Math.max(6, H * 0.32), weight: 600, align: 'center', fill: { type: 'solid', color: '#1a1a1a' }, stroke: { color: 'none', width: 0, dash: 'solid' } });
+      t.m = M.translate(i * k, H * 0.92);
+      kids.push(t);
+    }
+    const g = A.newObj('group', { name: `Scale bar ${cm} cm`, children: kids, fill: undefined, stroke: undefined });
+    g.m = M.translate(pg.width / 2 - (cm * k) / 2, pg.height - H - 30);
+    App.add(g);
+    App.commit();
+    return g;
   };
   App.pagePoint = (e) => toPage(e);
 

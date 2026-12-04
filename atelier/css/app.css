@@ -285,3 +285,7 @@ table.chart .cur { background: rgba(224,69,123,.16); color: #fff; }
 .tp-fill { display: flex; gap: 6px; align-items: center; }
 .tp-fill select { flex: 1; min-width: 0; }
 .seg.units button { text-transform: none; }
+.stitch-prev { margin-top: 6px; }
+.stitch-prev svg { display: block; width: 100%; height: 26px; background: #f4f1ec; border-radius: 6px; padding: 3px 6px; box-sizing: border-box; }
+.stitch-prev p { margin: 4px 0 0; font-size: 11.5px; }
+.lib-head > .mini { width: 100%; }

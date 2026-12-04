@@ -51,7 +51,11 @@
     if (!t.category && tpl) t.category = `${{ women: 'Womenswear', men: 'Menswear', unisex: 'Unisex' }[G.fit]} · ${tpl.cat}`;
     const mats = [...new Set(App.usedFabrics(App.page()).filter((f) => f.material).map((f) => Fabrics.material(f.material)).filter(Boolean))];
     if (!t.description && tpl) t.description = `${tpl.name}${mats.length ? ' in ' + mats.map((m) => m.name.toLowerCase()).join(' and ') : ''}. Base size ${G.size}.`;
-    if (!t.notes && mats.length) t.notes = mats.map((m) => `${m.name}: ${m.fibre}, ${m.weight}. Care: ${m.care}.`).join('\n');
+    const stitches = new Set();
+    const walkSt = (o) => (o.children ? o.children.forEach(walkSt) : o.stroke && Stitches.get(o.stroke.dash) && Stitches.get(o.stroke.dash)[2] !== 'Lines' && o.stroke.color !== 'none' && stitches.add(Stitches.name(o.stroke.dash)));
+    App.page().objects.forEach(walkSt);
+    if (!t.notes && (mats.length || stitches.size))
+      t.notes = [...mats.map((m) => `${m.name}: ${m.fibre}, ${m.weight}. Care: ${m.care}.`), stitches.size ? `Stitching: ${[...stitches].join(', ')}.` : ''].filter(Boolean).join('\n');
   }
 
   function formHTML(t) {

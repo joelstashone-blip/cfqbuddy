@@ -13,6 +13,8 @@ garment flats, croquis figures, fabric fills, colourways and tech packs.
 | **Library** | 79 templates in Womenswear, Menswear and Unisex fits, sizes XXS–3XL. Croquis for women, men, non-binary and child figures arrive to scale as locked guide layers. Garments cover tops, knitwear, outerwear, dresses, trousers and jeans, shorts, skirts, jumpsuits and overalls, activewear, swimwear and underwear. Every flat is drawn in real centimetres |
 | **Measurements** | Select a garment to see and edit its points of measure (chest, length, shoulder, sleeve, waist, hip, inseam, rise and more) in cm or inches. Change a number and the flat redraws to match, or switch the fit or size. Dimension lines can show on the canvas (⇧M) and in exports. The Ruler (U) measures anything in real units. A graded size chart covers XXS–3XL |
 | **Materials & colour** | 30 real materials, each with its fibre, weight, stretch, drape, finish and care: cotton poplin, twill, denim, linen, canvas, wool, tweed, flannel, silk satin, chiffon, organza, jersey, rib, fleece, velvet, corduroy, ripstop, puffer, leather, suede, lace, sequin and more. Pick a material, a colour and an optional print in Properties and the garment's fabric pieces fill with it |
+| **Stitching** | 21 stitch and line types, drawn as real stitch geometry: single, twin and triple-needle topstitch, coverstitch, zigzag, satin/bartack, overlock, flatlock, chain, blind hem, saddle, running/sashiko, backstitch, cross, blanket, herringbone and feather, plus dashed, dotted and fold lines. Pick one from the Stroke menu for any line or shape |
+| **Garment photos to scale** | File › Import garment photo: place a photo taken next to a ruler or tape measure, drag along a known length, and the photo gets its true size. The Ruler then measures it in cm or inches. It can be resized to line up with Library garments, locked as a faded layer to trace over, and paired with a printable ruler scale bar |
 | **Fabrics** | Textures for every material, plus adjustable weaves and prints (denim, tartan, gingham, houndstooth, herringbone, pinstripe, Breton, knit, rib, corduroy, quilted, argyle, leopard, camo, florals, paisley, sequins, leather and more). Change their colours, scale and angle, or make a fabric from a photo or scan |
 | **Colour** | Collection swatches, seasonal palettes, a colour-harmony generator and a **colourway** tool that swaps one colour everywhere on a page |
 | **Stitching** | Stroke styles for topstitch, dashed, long-dash and dotted lines |
@@ -61,6 +63,7 @@ Open `index.html` in Safari or Chrome. Everything works there too, and files dow
 index.html          the studio
 css/app.css         interface styles
 js/util.js          matrices, paths, colour maths
+js/stitches.js     stitch types drawn along lines (zigzag, overlock, twin needle…)
 js/fabrics.js       fabric & print library (SVG patterns)
 js/templates.js     croquis and garment flats
 js/storage.js       saving, opening, autosave, PDF writer

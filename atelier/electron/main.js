@@ -95,6 +95,8 @@ function buildMenu() {
         { label: 'Save As…', accelerator: 'Shift+CmdOrCtrl+S', click: send('saveAs') },
         { type: 'separator' },
         { label: 'Place Image…', accelerator: 'Shift+CmdOrCtrl+P', click: send('place') },
+        { label: 'Import Garment Photo (to Scale)…', click: send('importPhoto') },
+        { label: 'Add Ruler Scale Bar', click: send('scaleBar') },
         { label: 'Export…', accelerator: 'CmdOrCtrl+E', click: send('export') },
         { label: 'Tech Pack…', accelerator: 'Shift+CmdOrCtrl+T', click: send('techpack') },
         { type: 'separator' },
