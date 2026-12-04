@@ -32,6 +32,25 @@ garment flats, croquis figures, fabric fills, colourways and tech packs.
 
 ## Run it on the MacBook
 
+### The easy way: the installer (nothing else to install)
+
+1. Download [`mac/Atelier-Mac-Installer.zip`](mac/Atelier-Mac-Installer.zip) and unzip it.
+2. Double-click **Install Atelier.command**. The first time, right-click it and choose **Open**. It downloads the
+   official app engine for your Mac (checked against its fingerprint), builds **Atelier.app**, installs it in
+   Applications and opens it. See **READ ME FIRST.txt** in the zip for the details.
+3. To remove Atelier later, double-click **Uninstall Atelier.command**. Your `.atelier` designs are never deleted.
+
+Needs macOS 12 Monterey or newer, Apple silicon or Intel. To rebuild the zip after changing the app:
+`bash mac/build-installer.sh` (it also needs `python3 mac/make-tutorial-html.py TUTORIAL.md tutorial.html`
+if you changed the tutorial).
+
+### Learn it
+
+**Help › Atelier tutorial** inside the app (the same text as [`TUTORIAL.md`](TUTORIAL.md)) goes from installing
+to exporting, and explains every tool, panel, button and menu.
+
+### For developers: run from source
+
 You need [Node.js](https://nodejs.org) (the LTS installer) once. Then, in Terminal:
 
 ```bash
@@ -80,6 +99,8 @@ js/body.js          body model from measurements (3D shape and 2D figure)
 js/fitting.js       3D viewer: cloth simulation, rendering and editing
 js/freeform.js      Make into garment: fit a pattern to a hand-drawn outline
 js/distress.js      Distressing, fading and washes
+mac/                Mac installer and uninstaller (build-installer.sh makes the zip)
+TUTORIAL.md         The tutorial (tutorial.html is the in-app copy)
 vendor/three.min.js three.js 3D library (MIT licence)
 electron/           the macOS app shell (menus, native save dialogs)
 build/              app icon

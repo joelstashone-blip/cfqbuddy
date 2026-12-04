@@ -1,0 +1,50 @@
+ATELIER FOR MAC — INSTALLING AND UNINSTALLING
+==============================================
+
+You need: a Mac with macOS 12 Monterey or newer (Apple silicon or Intel),
+an internet connection for the first install (about 110 MB is downloaded),
+and about 400 MB of free space.
+
+
+TO INSTALL
+----------
+1. Double-click "Install Atelier.command".
+
+   The first time, macOS may say it "cannot be opened because it is from an
+   unidentified developer". That is because this installer was made for you,
+   not sold through the App Store. To open it:
+     - right-click (or Control-click) "Install Atelier.command"
+     - choose Open
+     - click Open in the message that appears.
+   On macOS 15 Sequoia or newer, if there is no Open button: click Done, go to
+   System Settings > Privacy & Security, scroll down and click "Open Anyway"
+   next to the message about "Install Atelier.command", then open it again.
+
+2. A Terminal window opens and shows each step. When it says Done, Atelier
+   opens by itself. It is now in your Applications folder: drag it to the Dock
+   to keep it handy.
+
+3. Close the Terminal window.
+
+To update Atelier later, run a newer "Install Atelier.command" the same way.
+Your work and settings are kept.
+
+
+TO UNINSTALL
+------------
+Double-click "Uninstall Atelier.command" (right-click > Open the first time,
+as above). It removes Atelier.app, then asks whether to also delete Atelier's
+settings and autosaved work on this Mac. Press Return to keep them.
+
+Your saved designs (.atelier files), exports and tech packs are never deleted.
+
+
+IF SOMETHING GOES WRONG
+-----------------------
+- "Permission denied" or nothing happens on double-click: open Terminal
+  (Applications > Utilities > Terminal), type   bash   and a space, drag
+  "Install Atelier.command" into the Terminal window, and press Return.
+- The download fails: check the internet connection and run it again.
+- Atelier will not open: run the installer again; it rebuilds the app.
+
+Inside Atelier, Help > Atelier tutorial explains every tool and button.

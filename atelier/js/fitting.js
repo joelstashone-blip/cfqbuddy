@@ -464,7 +464,9 @@
     const bx = P.bounds.minx / cm, by = P.bounds.miny / cm, bw = (P.bounds.maxx - P.bounds.minx) / cm, bh = (P.bounds.maxy - P.bounds.miny) / cm;
     const pxPerCm = Math.min(14, 2048 / ((P.bounds.maxx - P.bounds.minx) || 1), 2048 / ((P.bounds.maxy - P.bounds.miny) || 1));
     const W = Math.max(64, Math.round((P.bounds.maxx - P.bounds.minx) * pxPerCm)), H = Math.max(64, Math.round((P.bounds.maxy - P.bounds.miny) * pxPerCm));
-    const kids = front ? g.children : [P.local.bd, ...g.children.filter((c) => c.role === 'wear' && c.wear && c.wear.kind === 'wash')];
+    // front: the flat and its front effects; back: the plain body, washes and effects painted on the back
+    const back = (c) => c.role === 'wear' && c.wear && c.wear.side === 'back';
+    const kids = front ? g.children.filter((c) => !back(c)) : [P.local.bd, ...g.children.filter((c) => c.role === 'wear' && c.wear && (c.wear.kind === 'wash' || back(c)))];
     const r = App.objectsSVG(kids.map((k) => (front ? k : { ...k, stroke: { ...(k.stroke || {}), width: (k.stroke || {}).width * 0.6 } })), { exp: true, pre: 'tx' + (front ? 'f' : 'b') });
     const pad = Math.max(bw, bh) * 0.01;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="${bx - pad} ${by - pad} ${bw + pad * 2} ${bh + pad * 2}" preserveAspectRatio="none"><defs>${r.defs}</defs>${r.body}</svg>`;
@@ -883,13 +885,13 @@
       const { a, b, c } = hit.face;
       const bary = new THREE.Triangle(V(a), V(b), V(c)).getBarycoord(hit.point, new THREE.Vector3());
       const fa = P.verts[a], fb = P.verts[b], fc = P.verts[c];
-      return { sim, point: hit.point, fp: { x: fa.x * bary.x + fb.x * bary.y + fc.x * bary.z, y: fa.y * bary.x + fb.y * bary.y + fc.y * bary.z } };
+      return { sim, side: hit.object.userData.s === 1 ? 'back' : 'front', point: hit.point, fp: { x: fa.x * bary.x + fb.x * bary.y + fc.x * bary.z, y: fa.y * bary.x + fb.y * bary.y + fc.y * bary.z } };
     }
     function startPaint(e) {
       if (!clothGroup) return false;
       const h = flatHit(e);
       if (!h) return false;
-      st.paint = { g: h.sim.cloth.g, pts: [h.fp], dots: [] };
+      st.paint = { g: h.sim.cloth.g, side: h.side, pts: [h.fp], dots: [] };
       paintDot(h.point);
       return true;
     }
@@ -914,7 +916,8 @@
       controls.enabled = true;
       D.dots.forEach((d) => { handleGroup.remove(d); d.geometry.dispose(); d.material.dispose(); });
       st.active = D.g.id;
-      const kind = App.wearStroke(D.g, D.pts);
+      const kind = App.wearStroke(D.g, D.pts, D.side);
+      if (kind === 'none') return;
       if (kind === 'hole') return designChanged();
       App.commit();
       refreshSide();

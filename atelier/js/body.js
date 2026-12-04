@@ -357,7 +357,9 @@
       const hand = Ar.hand.b;
       kids.push(path(Ar.side < 0 ? 'Right arm' : 'Left arm', [...o, [hand.x + dir.x / L * 1.2, Y(hand.y) - dir.y / L * 1.2], ...i.reverse()], skin));
     }
-    kids.push(path('Torso', torso, skin));
+    // the torso is filled without an outline (so no line runs across the hips), and outlined down its sides only
+    kids.push(path('Torso', torso, { fill: skin.fill, stroke: { color: 'none', width: 0, dash: 'solid' } }));
+    kids.push(path('Torso outline', [...side.slice().reverse().map(([x, y]) => [-x, y]), ...side], { fill: { type: 'none' }, stroke: skin.stroke }, false));
     // neck & head
     const nr = M.neck.r;
     kids.push(path('Neck', [[nr, Y(M.y.neckBase) + 1.5], [nr * 0.95, Y(M.neck.y1)], [-nr * 0.95, Y(M.neck.y1)], [-nr, Y(M.y.neckBase) + 1.5]], skin));

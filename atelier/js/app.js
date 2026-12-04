@@ -257,7 +257,8 @@
       }
       case 'group': {
         const cuts = o.children.filter((c) => c.role === 'cut' && c.visible !== false);
-        const wears = o.children.filter((c) => c.role === 'wear' && c.visible !== false);
+        // effects painted on the back (in 3D) are not on the front view
+        const wears = o.children.filter((c) => c.role === 'wear' && c.visible !== false && !(c.wear && c.wear.side === 'back'));
         if (!cuts.length && !wears.length) return `<g ${common}>${o.children.map((c) => objSVG(c, defs, opt)).join('')}</g>`;
         // a garment with cut-outs: everything is masked where it is cut away, and the new edge is
         // drawn only where it runs across the cloth
@@ -1360,7 +1361,7 @@
   };
 
   App.arrange = (how) => {
-    const items = S.sel.map(find).filter(Boolean);
+    const items = S.sel.map((id) => find(id)).filter(Boolean);
     const order = how === 'front' || how === 'forward' ? items.slice().reverse() : items;
     for (const f of order) {
       const L = f.list, i = L.indexOf(f.o);
@@ -1594,10 +1595,10 @@
     return flatPts.map((q) => [r4(q.x / Fm.hx), r4((q.y - Fm.y0) / Fm.h)]);
   };
   /* add an effect: flat points (cm), brush radius (cm), strength 0..1 */
-  App.addWear = (g, kind, flatPts, rcm, s, sym) => {
+  App.addWear = (g, kind, flatPts, rcm, s, sym, side) => {
     if (!flatPts.length) return false;
     const G = g.garment;
-    G.wear = [...(G.wear || []), { kind, pts: flatNorm(g, flatPts), r: Math.round(rcm * 100) / 100, s: Math.round(s * 100) / 100, seed: 1 + Math.floor(Math.random() * 9999), after: (G.warp || []).length, sym: !!sym }];
+    G.wear = [...(G.wear || []), { kind, pts: flatNorm(g, flatPts), r: Math.round(rcm * 100) / 100, s: Math.round(s * 100) / 100, seed: 1 + Math.floor(Math.random() * 9999), after: (G.warp || []).length, sym: !!sym, ...(side === 'back' ? { side } : {}) }];
     App.regenGarment(g);
     return true;
   };
@@ -1632,7 +1633,7 @@
     App.commit();
   }
   /* apply the distress tool's current effect along flat points (cm); returns 'hole' if cloth was cut */
-  App.wearStroke = (g, flat) => {
+  App.wearStroke = (g, flat, side) => {
     const o = S.wearOpt, k = o.kind, rcm = App.wearSize(k);
     let len = 0;
     for (let i = 1; i < flat.length; i++) len += Math.hypot(flat[i].x - flat[i - 1].x, flat[i].y - flat[i - 1].y);
@@ -1643,8 +1644,12 @@
       let acc = 0;
       for (let i = 1; i < flat.length; i++) { acc += Math.hypot(flat[i].x - flat[i - 1].x, flat[i].y - flat[i - 1].y); if (acc > rcm * 2.2) { pts.push(flat[i]); acc = 0; } }
     } else if (len < rcm * 0.3) pts = [flat[0]];
-    if (k === 'hole') { pts.forEach((c) => App.makeHole(g, c, rcm, o.s, o.sym)); return 'hole'; }
-    App.addWear(g, k, pts, rcm, o.s, o.sym);
+    if (k === 'hole') {
+      if (side === 'back') { UI.toast('A hole goes through the front and back pieces together: add it from the front.'); return 'none'; }
+      pts.forEach((c) => App.makeHole(g, c, rcm, o.s, o.sym));
+      return 'hole';
+    }
+    App.addWear(g, k, pts, rcm, o.s, o.sym, side);
     return 'paint';
   };
   App.clearCuts = (g) => {

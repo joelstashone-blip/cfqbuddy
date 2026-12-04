@@ -99,7 +99,7 @@ function buildMenu() {
         { label: 'Add Ruler Scale Bar', click: send('scaleBar') },
         { label: 'Export…', accelerator: 'CmdOrCtrl+E', click: send('export') },
         { label: 'Tech Pack…', accelerator: 'Shift+CmdOrCtrl+T', click: send('techpack') },
-        { label: '3D Fitting Room…', accelerator: 'Shift+CmdOrCtrl+F', click: send('fitting') },
+        { label: '3D Viewer…', accelerator: 'Shift+CmdOrCtrl+F', click: send('fitting') },
         { label: 'Custom Figure from Measurements…', click: send('figure') },
         { type: 'separator' },
         { role: 'close' },
@@ -109,6 +109,21 @@ function buildMenu() {
       // cut / copy / paste use native roles so they work in text fields and on the canvas
       label: 'Edit',
       submenu: [{ role: 'cut' }, { role: 'copy' }, { role: 'paste' }],
+    },
+    {
+      label: 'Garment',
+      submenu: [
+        { label: 'Make Into Garment…', click: send('makeGarment') },
+        { label: 'Cut Shape Out of Garment', click: send('cutShape') },
+        { type: 'separator' },
+        { label: 'Reshape Tool (W)', click: send('reshapeTool') },
+        { label: 'Cut Away Tool (C)', click: send('scissorsTool') },
+        { label: 'Distress Tool (D)', click: send('distressTool') },
+        { type: 'separator' },
+        { label: 'Clear Reshaping', click: send('clearReshape') },
+        { label: 'Remove Cut-outs', click: send('clearCuts') },
+        { label: 'Remove Distressing', click: send('clearWear') },
+      ],
     },
     {
       label: 'View',
@@ -126,6 +141,7 @@ function buildMenu() {
     {
       role: 'help',
       submenu: [
+        { label: 'Atelier Tutorial', click: send('tutorial') },
         { label: 'Keyboard Shortcuts', click: send('shortcuts') },
         { label: 'Quick Start', click: send('welcome') },
       ],

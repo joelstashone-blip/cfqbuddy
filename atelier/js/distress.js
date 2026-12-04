@@ -14,6 +14,7 @@
     ['sand', 'Sand', 5, 'Grainy abrasion, as if sanded or worn on the knees'],
     ['bleach', 'Bleach', 4, 'Irregular bleach spots and splashes'],
     ['grime', 'Grime', 6, 'Dirty, worn-in tint at hems, cuffs and seams'],
+    ['acid', 'Acid', 7, 'Marbled acid-wash veins, just where you paint'],
     ['whiskers', 'Whiskers', 8, 'Faded crease lines, as at the hips of worn jeans'],
     ['rip', 'Rip', 4, 'A ripped area with white threads across it'],
     ['hole', 'Hole', 2.5, 'A real hole cut through the cloth, with a frayed edge'],
@@ -99,6 +100,13 @@
         const dabs = along(P, r * 0.4).map((q) => `<circle cx="${f1(q.x)}" cy="${f1(q.y)}" r="${f1(r * (0.9 + 0.2 * R()))}" fill="${fill}"/>`).join('');
         const g = w.kind === 'sand' ? grain(1 / (0.09 * r), 0.42, 4, (w.seed || 1) % 97) : '';
         return `<g ${tf} opacity="${f1(s * (w.kind === 'sand' ? 0.95 : 0.6))}"><g ${g}>${dabs}</g></g>`;
+      }
+      case 'acid': {
+        // soft painted area, filled with marbled veins
+        const fill = soft();
+        const dabs = along(P, r * 0.4).map((q) => `<circle cx="${f1(q.x)}" cy="${f1(q.y)}" r="${f1(r)}" fill="${fill}"/>`).join('');
+        defs.list.push(`<filter id="${id}a" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feTurbulence type="turbulence" baseFrequency="${f1(1000 / (1.1 * r)) / 1000}" numOctaves="4" seed="${(w.seed || 1) % 97}" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  -5 0 0 0 1.55" result="m"/><feGaussianBlur in="m" stdDeviation="${f1(r * 0.02)}" result="b"/><feComposite in="SourceGraphic" in2="b" operator="in"/></filter>`);
+        return `<g ${tf} opacity="${f1(Math.min(1, s * 1.15))}"><g filter="url(#${id}a)">${dabs}</g></g>`;
       }
       case 'bleach':
       case 'grime': {

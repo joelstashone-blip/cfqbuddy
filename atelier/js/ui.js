@@ -211,6 +211,7 @@
       ['Inches', 'units', '', () => S.doc.units === 'in'],
     ]],
     ['Help', [
+      ['Atelier tutorial', 'tutorial', ''],
       ['Keyboard shortcuts', 'shortcuts', '?'],
       ['Quick start', 'welcome', ''],
     ]],
@@ -266,8 +267,10 @@
       dims: () => { S.showDims = !S.showDims; App.render(); buildOptions(); },
       units: () => { S.doc.units = S.doc.units === 'in' ? 'cm' : 'in'; App.commit(); buildOptions(); },
       makeGarment: () => Freeform.dialog(),
+      tutorial: () => UI.modal('Atelier tutorial', '<iframe class="tutorial" src="tutorial.html" title="Atelier tutorial"></iframe>', [{ label: 'Close', primary: true }], 'xl tut'),
       scissorsTool: () => UI.setTool('scissors'),
       distressTool: () => UI.setTool('distress'),
+      reshapeTool: () => UI.setTool('reshape'),
       clearWear: () => {
         const gs = [...new Set(App.selObjs().map((o) => App.garmentOf(o.id)).filter(Boolean))];
         let n = 0;
@@ -1353,6 +1356,9 @@
       document.addEventListener('keydown', kd, true);
       w.addEventListener('click', async (e) => {
         if (e.target === w || e.target.closest('[data-close]')) return close(null);
+        // a row of choices (e.g. the export format): the clicked one becomes the choice
+        const choice = e.target.closest('.seg > button');
+        if (choice) choice.parentElement.querySelectorAll(':scope > button').forEach((x) => x.classList.toggle('on', x === choice));
         const b = e.target.closest('[data-b]');
         if (!b) return;
         const def = buttons[+b.dataset.b];
@@ -1511,13 +1517,13 @@
 
   function shortcutsDialog() {
     const rows = [
-      ['Tools', 'V select · A direct select · P pen · B brush · R rectangle · E ellipse · L line · T type · K fill bucket · I eyedropper · H hand · Z zoom'],
+      ['Tools', 'V select · A direct select · W reshape · C cut away · D distress · P pen · B brush · R rectangle · E ellipse · L line · T type · K fill bucket · I eyedropper · U measuring tape · H hand · Z zoom'],
       ['Symmetry', 'M toggles mirrored drawing across the page centre. A pen path that starts and ends on the centre line joins into one symmetric shape.'],
       ['Move', 'Arrow keys nudge 1px · Shift+arrows 10px · Alt-drag duplicates · Space-drag pans'],
       ['Zoom', `${CMD}+ / ${CMD}− · ${CMD}0 fit · ${CMD}1 actual size · pinch or ${CMD}-scroll`],
       ['Edit', `${CMD}Z undo · ${SH}${CMD}Z redo · ${CMD}C/X/V · ${CMD}D duplicate · ⌫ delete`],
       ['Arrange', `${CMD}G group · ${SH}${CMD}G ungroup · ${CMD}] forward · ${CMD}[ backward · add ${SH} for front/back`],
-      ['Brush', '[ and ] change brush size'],
+      ['Brush', '[ and ] change the size of the brush, the reshape brush and the distress brush'],
       ['File', `${CMD}S save · ${SH}${CMD}S save as · ${CMD}O open · ${CMD}E export · ${SH}${CMD}T tech pack`],
     ];
     UI.modal('Keyboard shortcuts', `<table class="kbd">${rows.map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('')}</table>`, [{ label: 'Got it', primary: true }], 'wide');
@@ -1532,9 +1538,12 @@
           <li><b>Start from a figure or a flat.</b> In <b>Library</b> (bottom right), pick Womenswear, Menswear or Unisex and a size, then add a croquis or any of 90+ garments. Each is drawn to real measurements that you can edit in Properties.</li>
           <li><b>Draw with symmetry.</b> Press <b>M</b>. Pen (P) and brush (B) strokes are mirrored, so garments come out even.</li>
           <li><b>Choose material and colour.</b> Select a garment and pick a real material (denim, silk satin, jersey, leather…) and colour in <b>Properties › Material &amp; colour</b>. Or use <b>Fabrics</b> and the <b>Fill bucket (K)</b>.</li>
+          <li><b>Make it yours.</b> Draw your own outline and choose <b>Make into garment</b>, pull any garment's shape with <b>Reshape (W)</b>, cut parts away with <b>Cut away (C)</b>, and fade, rip or fray it with <b>Distress (D)</b>.</li>
+          <li><b>See it in 3D.</b> <b>View in 3D</b> (${SH}${CMD}F) drapes your garments in their real fabric; edit, reshape and distress them right there.</li>
           <li><b>Make colourways.</b> Duplicate a page (Page menu), then change colours in <b>Swatches › Colourway</b>.</li>
-          <li><b>Share it.</b> Export to PNG, PDF or SVG, or make a <b>Tech pack</b> with measurements and notes.</li>
+          <li><b>Share it.</b> Export to PNG, JPG, PDF or SVG, or make a <b>Tech pack</b> with measurements and notes.</li>
         </ol>
+        <p>New here? <b>Help › Atelier tutorial</b> walks through every tool and button.</p>
         <p class="muted">Your work autosaves on this computer. Use ${CMD}S to keep a file you can back up or send to someone.</p>
       </div>`,
       [{ label: 'Start designing', primary: true }],

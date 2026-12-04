@@ -708,8 +708,9 @@
         return q;
       });
       const name = it.kind[0].toUpperCase() + it.kind.slice(1);
-      out.push(wearPiece(name, pts, it.r, { kind: it.kind, s: it.s, seed: it.seed }));
-      if (it.sym) out.push(wearPiece(name, pts.map((q) => ({ x: -q.x, y: q.y })), it.r, { kind: it.kind, s: it.s, seed: (it.seed || 1) + 11 }));
+      const side = it.side === 'back' ? 'back' : undefined, nm = side ? name + ' (back)' : name;
+      out.push(wearPiece(nm, pts, it.r, { kind: it.kind, s: it.s, seed: it.seed, side }));
+      if (it.sym) out.push(wearPiece(nm, pts.map((q) => ({ x: -q.x, y: q.y })), it.r, { kind: it.kind, s: it.s, seed: (it.seed || 1) + 11, side }));
     }
     return out;
   };
