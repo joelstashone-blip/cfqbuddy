@@ -1,0 +1,35 @@
+{
+  "name": "atelier-studio",
+  "productName": "Atelier",
+  "version": "1.0.0",
+  "description": "Atelier: a personal fashion design studio for macOS",
+  "main": "electron/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --mac",
+    "dist:universal": "electron-builder --mac --universal"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "studio.atelier.app",
+    "productName": "Atelier",
+    "copyright": "Made for one designer",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["index.html", "css/**", "js/**", "vendor/**", "electron/**", "build/icon.svg"],
+    "fileAssociations": [
+      { "ext": "atelier", "name": "Atelier Collection", "role": "Editor" }
+    ],
+    "mac": {
+      "category": "public.app-category.graphics-design",
+      "icon": "build/icon.png",
+      "target": ["dmg", "zip"],
+      "identity": null,
+      "darkModeSupport": true
+    },
+    "dmg": { "title": "Atelier" }
+  }
+}
