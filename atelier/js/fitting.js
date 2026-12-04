@@ -1,4 +1,4 @@
-/* Atelier — 3D fitting room.
+/* Atelier — 3D garment viewer and editor.
    Garments drawn from the Library are cut into front and back panels from their real outline (cm),
    placed around a body built from measurements, sewn together along their seams and draped with a
    position-based cloth simulation. Fabric stiffness and stretch come from the chosen material. */
@@ -448,499 +448,6 @@
   };
 
   /* ================= 3D scene ================= */
-  /* ---------- the figure: a human, a display mannequin or a tailor's dress form ---------- */
-  const lerp = (a, b, t) => a + (b - a) * t;
-  const gs1 = (x, s) => Math.exp(-(x * x) / (2 * s * s));
-  const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
-
-  function linenTexture(THREE, seams) {
-    const W = 1024, H = 1024, c = document.createElement('canvas');
-    c.width = W; c.height = H;
-    const x = c.getContext('2d');
-    x.fillStyle = '#ebe2cf'; x.fillRect(0, 0, W, H);
-    // a fine plain weave
-    let seed = 7;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < W; i += 2) { x.fillStyle = `rgba(120,100,70,${0.03 + rnd() * 0.05})`; x.fillRect(i, 0, 1, H); }
-    for (let j = 0; j < H; j += 2) { x.fillStyle = `rgba(255,255,255,${0.03 + rnd() * 0.06})`; x.fillRect(0, j, W, 1); }
-    for (let k = 0; k < 900; k++) { x.fillStyle = `rgba(110,90,60,${rnd() * 0.06})`; x.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 10, 1); }
-    if (seams) {
-      // seams are vertical in this map: u = angle round the body (0 = the figure's left side, 0.25 = centre front)
-      const us = [0, 0.25, 0.5, 0.75, 0.176, 0.324, 0.676, 0.824];
-      for (const u of us) {
-        const px = u * W;
-        x.fillStyle = 'rgba(150,128,96,0.55)'; x.fillRect(px - 1.5, 0, 3, H);
-        x.fillStyle = 'rgba(255,255,255,0.35)'; x.fillRect(px + 1.5, 0, 1, H);
-        if (u === 0) { x.fillStyle = 'rgba(150,128,96,0.55)'; x.fillRect(W - 1.5, 0, 3, H); }
-      }
-    }
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.wrapS = THREE.RepeatWrapping;
-    t.anisotropy = 4;
-    return t;
-  }
-
-  function bodyMaterial(THREE, m) {
-    if (m.mode === 'human')
-      return new THREE.MeshPhysicalMaterial({ color: m.skin, roughness: 0.6, sheen: 0.4, sheenRoughness: 0.55, sheenColor: new THREE.Color(BodyModel.shade(m.skin, 0.45)) });
-    if (m.mode === 'mannequin') {
-      const col = m.manColor || BodyModel.MANNEQUIN[0][1];
-      return new THREE.MeshPhysicalMaterial({ color: col, roughness: 0.3, clearcoat: 0.75, clearcoatRoughness: 0.16, metalness: col === '#c9ccd1' ? 0.55 : 0 });
-    }
-    return new THREE.MeshStandardMaterial({ color: '#ffffff', map: linenTexture(THREE, false), roughness: 0.96 });
-  }
-
-  /* the head, in units of its half-height (y), half-width (x) and half-depth (z). Eyes sit at y = 0.
-     'abstract' is the smooth egg of a display mannequin; 'sculpted' has a face. */
-  const HEADP = (() => {
-    const P = BodyModel.pchip;
-    const W = P([-1, -0.95, -0.85, -0.7, -0.55, -0.35, -0.1, 0.1, 0.4, 0.7, 0.9, 1], [0, 0.24, 0.43, 0.6, 0.76, 0.87, 0.96, 1, 0.97, 0.82, 0.5, 0]);
-    const Df = P([-1, -0.92, -0.75, -0.45, -0.2, 0, 0.2, 0.45, 0.7, 0.9, 1], [0, 0.6, 0.84, 0.88, 0.9, 0.88, 0.94, 0.92, 0.8, 0.45, 0]);
-    const Db = P([-1, -0.8, -0.55, -0.3, 0, 0.3, 0.6, 0.85, 1], [0, 0.3, 0.46, 0.68, 0.95, 1.05, 0.95, 0.6, 0]);
-    return { W, Df, Db };
-  })();
-  function faceRelief(x, y) {
-    const ax = Math.abs(x);
-    let dz = 0;
-    dz += 0.04 * gs1(y - 0.2, 0.06) * gs1(x, 0.42); // brow ridge
-    dz -= 0.07 * gs1(y - 0.01, 0.075) * gs1(ax - 0.38, 0.13); // eye sockets
-    if (y < 0.16 && y > -0.4) {
-      const t = Math.max(0, (0.12 - y) / 0.42);
-      dz += (0.025 + 0.2 * t * t) * gs1(x, 0.06 + 0.07 * t) * (y < -0.3 ? gs1(y + 0.3, 0.035) : 1); // nose
-    }
-    dz += 0.05 * gs1(y + 0.31, 0.04) * gs1(ax - 0.13, 0.05); // nostril wings
-    dz += 0.035 * gs1(y + 0.12, 0.1) * gs1(ax - 0.55, 0.14); // cheekbones
-    const lip = gs1(y + 0.475, 0.024) * gs1(x, 0.16) + gs1(y + 0.555, 0.03) * gs1(x, 0.135);
-    dz += 0.035 * lip;
-    dz -= 0.02 * gs1(y + 0.51, 0.01) * gs1(x, 0.2); // the line of the mouth
-    dz += 0.045 * gs1(y + 0.78, 0.08) * gs1(x, 0.22); // chin
-    return { dz, lip };
-  }
-  /* point on the head surface for a direction (lon round from +x, y up), unit space */
-  function headSurface(lon, y, style) {
-    const c = Math.cos(lon), s2 = Math.sin(lon);
-    const w = HEADP.W(y), d = s2 >= 0 ? HEADP.Df(y) : HEADP.Db(y);
-    // the face is flatter than the back of the skull
-    const n = s2 >= 0 && style !== 'abstract' ? 2.5 : 2;
-    const k = 1 / Math.pow(Math.pow(Math.abs(c), n) + Math.pow(Math.abs(s2), n), 1 / n);
-    let x = c * w * k, z = s2 * d * k, lip = 0;
-    if (style !== 'abstract' && s2 > 0) {
-      const f = faceRelief(x, y);
-      z += f.dz * smooth(s2 * 1.6);
-      lip = f.lip * smooth(s2 * 2);
-    }
-    return { x, y, z, lip };
-  }
-  function headGeometry(THREE, style) {
-    const NL = 96, NY = 72, pos = [], col = [], idx = [];
-    for (let j = 0; j <= NY; j++) {
-      const y = -Math.cos((j / NY) * PI); // denser at the ends
-      for (let i = 0; i < NL; i++) {
-        const q = headSurface((i / NL) * PI * 2, y, style);
-        pos.push(q.x, q.y, q.z);
-        col.push(1 - 0.08 * q.lip, 1 - 0.3 * q.lip, 1 - 0.24 * q.lip);
-      }
-    }
-    for (let j = 0; j < NY; j++)
-      for (let i = 0; i < NL; i++) {
-        const a = j * NL + i, b = j * NL + ((i + 1) % NL), c = a + NL, d = b + NL;
-        idx.push(a, c, b, b, c, d);
-      }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    return geo;
-  }
-
-  function buildBodyMeshes(THREE, M, m) {
-    const group = new THREE.Group();
-    const mode = m.mode, form = mode === 'form';
-    const mat = bodyMaterial(THREE, m);
-    const loft = (rings, segs, closeBottom, closeTop, material = mat, uvs = null) => {
-      const pos = [], idx = [], uv = [];
-      rings.forEach((r, ri) => r.forEach((p, si) => { pos.push(p.x, p.y, p.z); if (uvs) uv.push(si / segs, ri / (rings.length - 1)); }));
-      const R = rings.length;
-      for (let i = 0; i < R - 1; i++)
-        for (let q = 0; q < segs; q++) {
-          const a = i * segs + q, b = i * segs + ((q + 1) % segs), c = (i + 1) * segs + q, d = (i + 1) * segs + ((q + 1) % segs);
-          idx.push(a, b, c, b, d, c);
-        }
-      const cap = (ri, flip) => {
-        const r = rings[ri];
-        let cx = 0, cy = 0, cz = 0;
-        r.forEach((p) => { cx += p.x; cy += p.y; cz += p.z; });
-        const ci = pos.length / 3;
-        pos.push(cx / segs, cy / segs, cz / segs);
-        if (uvs) uv.push(0.5, ri ? 1 : 0);
-        for (let q = 0; q < segs; q++) {
-          const a = ri * segs + q, b = ri * segs + ((q + 1) % segs);
-          flip ? idx.push(ci, a, b) : idx.push(ci, b, a);
-        }
-      };
-      if (closeBottom) cap(0, true);
-      if (closeTop) cap(R - 1, false);
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      if (uvs) geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      geo.setIndex(idx);
-      geo.computeVertexNormals();
-      return new THREE.Mesh(geo, material);
-    };
-    const orient = (mesh, from, to) => {
-      const d = new THREE.Vector3(to.x - from.x, to.y - from.y, to.z - from.z);
-      mesh.position.set((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2);
-      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize());
-      return d.length();
-    };
-    const capsule = (from, to, r, material = mat) => {
-      const len = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
-      const mm = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.01, len), 6, 12), material);
-      orient(mm, from, to);
-      group.add(mm);
-      return mm;
-    };
-
-    if (form) {
-      /* ---- dress form: the same smooth body, no arms, cut at the thigh (or hip) and neck ---- */
-      const men = m.preset === 'men';
-      const legBottom = M.y.crotch - M.H * 0.12;
-      const SF = BodyModel.surface(M, 0.85, { form: true, legs: !men, legBottom, torsoBottom: men ? M.y.hip - 6 : null });
-      const fg = new THREE.BufferGeometry();
-      fg.setAttribute('position', new THREE.BufferAttribute(SF.pos, 3));
-      const uv = new Float32Array((SF.pos.length / 3) * 2);
-      for (let i = 0; i < SF.pos.length / 3; i++) { uv[i * 2] = (SF.pos[i * 3] + SF.pos[i * 3 + 2] * 0.5) / 30; uv[i * 2 + 1] = SF.pos[i * 3 + 1] / 30; }
-      fg.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      fg.setIndex(new THREE.BufferAttribute(SF.idx, 1));
-      fg.computeVertexNormals();
-      const tex = linenTexture(THREE, false);
-      tex.wrapT = THREE.RepeatWrapping;
-      group.add(new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ color: '#ffffff', map: tex, roughness: 0.96 })));
-      // piped seam lines: centre front and back, side seams, princess seams front and back
-      const seamMat = new THREE.MeshStandardMaterial({ color: '#b5a383', roughness: 0.8 });
-      const yLow = men ? M.y.hip - 5 : M.y.crotch + 5;
-      const lines = [[PI / 2, M.y.neckBase - 1], [-PI / 2, M.y.neckBase - 1], [0, M.y.armpit - 1], [PI, M.y.armpit - 1], [0.47, M.y.shoulder - 0.5], [PI - 0.47, M.y.shoulder - 0.5], [-0.55, M.y.shoulder - 0.5], [-PI + 0.55, M.y.shoulder - 0.5]];
-      for (const [th, yTop] of lines) {
-        const pts = [];
-        for (let yy = yLow; yy <= yTop; yy += 1.5) {
-          const i = M.ringAt(yy), R = M.torsoR(i, th) + 0.08, cz = M.ring[i * 5 + 2];
-          pts.push(new THREE.Vector3(Math.cos(th) * R, yy, cz + Math.sin(th) * R));
-        }
-        if (pts.length < 3) continue;
-        group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 2, 0.14, 6), seamMat));
-      }
-      buildFormExtras(THREE, group, M, m, loft, capsule);
-      return group;
-    }
-
-    /* ---- one smooth skin for torso, neck, legs and arms ---- */
-    const S1 = BodyModel.surface(M);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(S1.pos, 3));
-    geo.setIndex(new THREE.BufferAttribute(S1.idx, 1));
-    geo.computeVertexNormals();
-    group.add(new THREE.Mesh(geo, mat));
-    for (const sd of [-1, 1]) group.add(footMesh(THREE, M, sd, mat, loft));
-    for (const Ar of M.arms) handMesh(THREE, group, Ar, M, mat, capsule, loft);
-
-    /* ---- head ---- */
-    const style = mode === 'mannequin' ? m.manHead || 'abstract' : 'sculpted';
-    const headMat = mat.clone();
-    headMat.vertexColors = style !== 'abstract' && mode === 'human';
-    const head = new THREE.Mesh(headGeometry(THREE, style), headMat);
-    head.scale.set(M.head.rx, M.head.ry, M.head.rz);
-    head.position.set(0, M.head.cy, M.head.cz);
-    group.add(head);
-    if (style !== 'abstract') {
-      for (const sd of [-1, 1]) {
-        const ear = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), mat);
-        ear.scale.set(M.head.rx * 0.1, M.head.ry * 0.25, M.head.rz * 0.17);
-        ear.position.set(sd * M.head.rx * 0.93, M.head.cy - M.head.ry * 0.1, M.head.cz - M.head.rz * 0.12);
-        ear.rotation.y = sd * 0.35;
-        group.add(ear);
-      }
-      addFace(THREE, group, M, m);
-    }
-    if (mode === 'human') addHair(THREE, group, M, m);
-    else if (m.wig && m.wig !== 'none') addHair(THREE, group, M, { ...m, hair: m.wig });
-    if (mode === 'mannequin') mannequinStand(THREE, group, M);
-    return group;
-  }
-
-  /* eyes, lashes and brows (painted on a mannequin) */
-  function addFace(THREE, group, M, m) {
-    const { rx, ry, rz, cy, cz } = M.head;
-    const human = m.mode === 'human';
-    const base = human ? m.skin : m.manColor || '#e4c09c';
-    const white = new THREE.MeshStandardMaterial({ color: human ? '#f2eee8' : BodyModel.shade(base, 0.55), roughness: 0.2 });
-    const iris = new THREE.MeshStandardMaterial({ color: human ? '#4a3426' : '#5a4636', roughness: 0.25 });
-    const pupil = new THREE.MeshStandardMaterial({ color: '#0d0b0a', roughness: 0.2 });
-    const dark = new THREE.MeshStandardMaterial({ color: human ? BodyModel.shade(m.hairColor, -0.2) : BodyModel.shade(base, -0.55), roughness: 0.7 });
-    // world position of a point on the face, nudged out along the view direction
-    const at = (xu, yu, out = 0) => {
-      const lon = Math.atan2(1, xu * 1.15);
-      let best = null;
-      // find the surface point whose x matches xu (search the front half)
-      for (let i = 0; i <= 60; i++) {
-        const q = headSurface(0.05 + (i / 60) * (PI - 0.1), yu, 'sculpted');
-        if (!best || Math.abs(q.x - xu) < Math.abs(best.x - xu)) best = q;
-      }
-      return new THREE.Vector3(best.x * rx, cy + yu * ry, cz + best.z * rz + out);
-    };
-    for (const sd of [-1, 1]) {
-      const ex = sd * 0.38, ey = 0.0;
-      const c = at(ex, ey, 0.05);
-      const yaw = sd * 0.32;
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 16), white);
-      eye.scale.set(rx * 0.16, ry * 0.05, 0.35);
-      eye.position.copy(c);
-      eye.rotation.y = yaw;
-      group.add(eye);
-      const ir = new THREE.Mesh(new THREE.CircleGeometry(ry * 0.046, 24), iris);
-      ir.position.copy(c).add(new THREE.Vector3(Math.sin(yaw) * 0.36, 0, Math.cos(yaw) * 0.36));
-      ir.rotation.y = yaw;
-      group.add(ir);
-      const pu = new THREE.Mesh(new THREE.CircleGeometry(ry * 0.02, 16), pupil);
-      pu.position.copy(ir.position).add(new THREE.Vector3(Math.sin(yaw) * 0.02, 0, Math.cos(yaw) * 0.02));
-      pu.rotation.y = yaw;
-      group.add(pu);
-      // upper lash line
-      const lash = new THREE.Mesh(new THREE.TorusGeometry(rx * 0.16, 0.09, 6, 24, PI * 0.9), dark);
-      lash.scale.set(1, 0.42, 1);
-      lash.position.copy(c).add(new THREE.Vector3(0, -ry * 0.004, 0));
-      lash.rotation.set(0, yaw, PI * 0.05);
-      group.add(lash);
-      // brow: a soft dash following the brow ridge, outer end a little lower
-      const bc = at(sd * 0.42, 0.2, 0.1);
-      const brow = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10), dark);
-      brow.scale.set(rx * 0.2, human ? 0.32 : 0.2, 0.3);
-      brow.position.copy(bc);
-      brow.rotation.set(0, yaw, -sd * 0.13);
-      group.add(brow);
-    }
-  }
-
-  function footMesh(THREE, M, sd, mat, loft) {
-    const L = M.legAt(M.y.ankle * 0.5);
-    const FL = M.H * 0.152;
-    const keys = [
-      [0, 0.1, 0.13], [0.08, 0.135, 0.22], [0.25, 0.15, 0.27], [0.45, 0.17, 0.2], [0.65, 0.19, 0.12], [0.82, 0.18, 0.08], [0.94, 0.13, 0.055], [1, 0.05, 0.03],
-    ];
-    const z0 = L.cz - FL * 0.24, segs = 28, rings = [];
-    const turn = sd * 0.12; // toes turned out a little
-    for (const [t, hw, ht] of keys) {
-      const zc = z0 + t * FL, ring = [];
-      const xOff = sd * FL * 0.02 * t;
-      for (let q = 0; q < segs; q++) {
-        const th = (q / segs) * PI * 2;
-        const c = Math.cos(th), s2 = Math.sin(th);
-        const yy = s2 > 0 ? s2 * ht * FL : s2 * 0.025 * FL;
-        const x = c * hw * FL + xOff;
-        // turn about the ankle
-        const dz = zc - L.cz;
-        ring.push({ x: sd * L.cx + x * Math.cos(turn) + dz * Math.sin(turn), y: Math.max(0.15, yy + 0.025 * FL), z: L.cz + dz * Math.cos(turn) - x * Math.sin(turn) });
-      }
-      rings.push(ring);
-    }
-    return loft(rings, segs, true, true, mat);
-  }
-
-  function handMesh(THREE, group, Ar, M, mat, capsule, loft) {
-    const hd = Ar.hand, HL = Math.hypot(hd.b.x - hd.a.x, hd.b.y - hd.a.y);
-    const ax = (hd.b.x - hd.a.x) / HL, ay = (hd.b.y - hd.a.y) / HL;
-    const ux = -ay * Ar.side, uy = ax * Ar.side; // outwards; the palm faces the other way (towards the thigh)
-    const P = (t, z, u = 0) => ({ x: hd.a.x + ax * t * HL + ux * u, y: hd.a.y + ay * t * HL + uy * u, z });
-    // palm
-    const keys = [[0, 0.17, 0.115], [0.12, 0.2, 0.12], [0.3, 0.25, 0.11], [0.47, 0.25, 0.09]];
-    const rings = keys.map(([t, w, th]) => {
-      const r = [];
-      for (let q = 0; q < 24; q++) {
-        const a = (q / 24) * PI * 2;
-        const c = P(t, Math.sin(a) * w * HL, Math.cos(a) * th * HL - 0.01 * HL);
-        r.push(c);
-      }
-      return r;
-    });
-    group.add(loft(rings, 24, false, true, mat));
-    // fingers, curling slightly towards the palm
-    const fingers = [[0.165, 0.42, 0.052], [0.055, 0.46, 0.053], [-0.055, 0.43, 0.05], [-0.16, 0.34, 0.045]];
-    for (const [zf, len, r] of fingers) {
-      const a = P(0.45, zf * HL), mid = P(0.45 + len * 0.55, zf * HL, -0.035 * HL), tip = P(0.45 + len * 0.95, zf * HL * 0.96, -0.1 * HL);
-      capsule(a, mid, r * HL);
-      capsule(mid, tip, r * HL * 0.9);
-    }
-    // thumb, along the front of the hand
-    const t0 = P(0.1, 0.17 * HL, -0.03 * HL), t1 = P(0.33, 0.3 * HL, -0.07 * HL), t2 = P(0.5, 0.33 * HL, -0.1 * HL);
-    capsule(t0, t1, 0.068 * HL);
-    capsule(t1, t2, 0.058 * HL);
-  }
-
-  function mannequinStand(THREE, group, M) {
-    const metal = new THREE.MeshPhysicalMaterial({ color: '#b9bcc0', metalness: 0.9, roughness: 0.25 });
-    const glass = new THREE.MeshPhysicalMaterial({ color: '#dfe7e6', roughness: 0.08, transmission: 0.6, transparent: true, opacity: 0.55, thickness: 1 });
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(M.H * 0.27, 0.9, M.H * 0.2), glass);
-    plate.position.set(0, 0.45, M.H * 0.02);
-    group.add(plate);
-    const L = M.legAt(M.y.calf);
-    const a = new THREE.Vector3(L.cx * 0.6, 0.9, L.cz - L.r * L.d - 7), b = new THREE.Vector3(L.cx, M.y.calf - 4, L.cz - L.r * L.d * 0.8);
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, a.distanceTo(b), 12), metal);
-    rod.position.copy(a.clone().add(b).multiplyScalar(0.5));
-    rod.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
-    group.add(rod);
-    const foot = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.8, 2.5, 16), metal);
-    foot.position.set(a.x, 1.6, a.z);
-    group.add(foot);
-  }
-
-  /* dress form: shoulder caps, waist tape, thigh-length legs (women), neck cap and stand */
-  function buildFormExtras(THREE, group, M, m, loft, capsule) {
-    const linen = new THREE.MeshStandardMaterial({ color: '#ffffff', map: linenTexture(THREE, false), roughness: 0.96 });
-    const black = new THREE.MeshStandardMaterial({ color: '#1f1d1c', roughness: 0.35, metalness: 0.35 });
-    const steel = new THREE.MeshPhysicalMaterial({ color: '#c8cbcf', metalness: 0.95, roughness: 0.22 });
-    const tape = new THREE.MeshStandardMaterial({ color: '#fbfaf6', roughness: 0.6, side: THREE.DoubleSide });
-    // waist tape
-    const band = [];
-    for (const dyy of [-0.8, 0.8]) {
-      const yy = M.y.waist + dyy, i = M.ringAt(yy), cz = M.ring[i * 5 + 2], r = [];
-      for (let q = 0; q < 64; q++) { const th = (q / 64) * PI * 2, R = M.torsoR(i, th) + 0.3; r.push({ x: Math.cos(th) * R, y: yy, z: cz + Math.sin(th) * R }); }
-      band.push(r);
-    }
-    group.add(loft(band, 64, false, false, tape));
-    // neck cap
-    const nk = M.neck, top = M.y.neckBase + 4.5;
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(nk.r * 1.02, nk.r * 1.02, 1.6, 32), steel);
-    disc.position.set(0, top + 0.8, nk.cz);
-    group.add(disc);
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(2.1, 20, 14), steel);
-    knob.position.set(0, top + 3.4, nk.cz);
-    group.add(knob);
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 2.4, 12), steel);
-    stem.position.set(0, top + 2, nk.cz);
-    group.add(stem);
-    const bottom = m.preset === 'men' ? M.y.hip - 6 : M.y.crotch - M.H * 0.12;
-    // stand
-    const poleTop = m.preset === 'men' ? bottom + 2 : M.y.crotch, poleH = poleTop - 3;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, poleH, 18), black);
-    pole.position.set(0, 3 + poleH / 2, 0);
-    group.add(pole);
-    const clamp = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 5, 18), black);
-    clamp.position.set(0, poleTop - 20, 0);
-    group.add(clamp);
-    const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 4, 10), steel);
-    screw.rotation.z = PI / 2;
-    screw.position.set(3.5, poleTop - 20, 0);
-    group.add(screw);
-    if (m.preset === 'men') {
-      for (let k = 0; k < 4; k++) {
-        const a = (k / 4) * PI * 2 + PI / 4;
-        const end = { x: Math.cos(a) * 30, y: 5, z: Math.sin(a) * 30 };
-        capsule({ x: 0, y: 7, z: 0 }, end, 1.5, black);
-        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 1.8, 18), black);
-        wheel.rotation.x = PI / 2;
-        wheel.rotation.y = a;
-        wheel.position.set(end.x, 2.4, end.z);
-        group.add(wheel);
-      }
-    } else {
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(20, 22, 2.6, 48), black);
-      base.position.set(0, 1.3, 0);
-      group.add(base);
-    }
-  }
-
-  function addHair(THREE, group, M, m) {
-    if (!m.hair || m.hair === 'none') return;
-    const mat = new THREE.MeshStandardMaterial({ color: m.hairColor, roughness: 0.7, side: THREE.DoubleSide });
-    const { rx, ry, rz, cy, cz } = M.head;
-    const style = m.mode === 'mannequin' ? m.manHead || 'abstract' : 'sculpted';
-    /* a shell that follows the head from the hairline (yf front, ys sides, yb back) to the crown */
-    const shell = (yf, ys, yb, off, top = 0, flare = 0, bumps = 0) => {
-      const NL = 96, NT = 30, pos = [], idx = [];
-      for (let j = 0; j <= NT; j++)
-        for (let i = 0; i < NL; i++) {
-          const lon = (i / NL) * PI * 2, sn = Math.sin(lon);
-          const yMin = Math.max(0, sn) * yf + Math.max(0, -sn) * yb + (1 - Math.abs(sn)) * ys;
-          const t = j / NT, y = yMin + (0.999 - yMin) * (1 - (1 - t) * (1 - t));
-          const q = headSurface(lon, y, style);
-          const px = q.x * rx, py = y * ry, pz = q.z * rz, L = Math.hypot(px, py, pz) || 1;
-          let o = off + top * smooth((y + 0.2) / 1.2) + flare * smooth((yMin + 0.25 - y) / 0.5);
-          if (bumps) o += bumps * (0.5 + 0.5 * Math.sin(lon * 9 + y * 11) * Math.sin(lon * 5 - y * 13));
-          const k = 1 + o / L;
-          pos.push(px * k, cy + py * k, cz + pz * k);
-        }
-      for (let j = 0; j < NT; j++)
-        for (let i = 0; i < NL; i++) {
-          const a = j * NL + i, b = j * NL + ((i + 1) % NL);
-          idx.push(a, b, a + NL, b, b + NL, a + NL);
-        }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setIndex(idx);
-      geo.computeVertexNormals();
-      const mm = new THREE.Mesh(geo, mat);
-      group.add(mm);
-      return mm;
-    };
-    /* hair hanging down the back, from the nape to (drop) cm below the chin */
-    const curtain = (drop, width) => {
-      const NA = 40, NY = 24, pos = [], idx = [];
-      const y0 = cy - ry * 0.2, y1 = M.y.chin - drop;
-      for (let j = 0; j <= NY; j++) {
-        const t = j / NY, yy = lerp(y0, y1, t);
-        const R = lerp(rx * 1.05, width, smooth(t * 1.6));
-        const zc = cz - rz * 0.1 - t * 2.5;
-        for (let i = 0; i <= NA; i++) {
-          const a = PI + 0.25 + (i / NA) * (PI - 0.5); // round the back
-          pos.push(Math.cos(a) * R, yy, zc + Math.sin(a) * R * lerp(rz / rx, 0.75, t));
-        }
-      }
-      for (let j = 0; j < NY; j++)
-        for (let i = 0; i < NA; i++) { const a = j * (NA + 1) + i; idx.push(a, a + 1, a + NA + 1, a + 1, a + NA + 2, a + NA + 1); }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setIndex(idx);
-      geo.computeVertexNormals();
-      group.add(new THREE.Mesh(geo, mat));
-    };
-    const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1) => {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), mat);
-      b.position.set(x, y, z);
-      b.scale.set(sx, sy, sz);
-      group.add(b);
-      return b;
-    };
-    switch (m.hair) {
-      case 'crop': shell(0.48, 0.12, -0.38, 0.3); break;
-      case 'short': shell(0.44, 0.08, -0.42, 0.7, 1.0); break;
-      case 'bob': shell(0.42, -0.62, -0.72, 0.9, 0.8, 1.2); break;
-      case 'long':
-        shell(0.44, -0.4, -0.6, 0.8, 0.8, 0.6);
-        curtain(M.H * 0.14, M.neck.r + 7);
-        break;
-      case 'ponytail': {
-        shell(0.46, 0.02, -0.5, 0.45, 0.3);
-        const tail = new THREE.Mesh(new THREE.CylinderGeometry(ry * 0.16, ry * 0.05, ry * 1.9, 20), mat);
-        tail.position.set(0, cy - ry * 0.45, cz - rz * 1.2);
-        tail.rotation.x = -0.3;
-        group.add(tail);
-        ball(ry * 0.17, 0, cy + ry * 0.35, cz - rz * 1.0);
-        break;
-      }
-      case 'bun':
-        shell(0.46, 0.02, -0.5, 0.45, 0.3);
-        ball(ry * 0.36, 0, cy + ry * 0.5, cz - rz * 0.85, 1, 0.9, 0.9);
-        break;
-      case 'curly': shell(0.4, -0.3, -0.65, 2.6, 2.4, 0.8, 1.2); break;
-      case 'braids':
-        shell(0.46, 0.0, -0.5, 0.4, 0.3);
-        for (const sd of [-1, 1])
-          for (let k = 0; k < 11; k++) ball(ry * (0.12 - k * 0.004), sd * rx * 0.55, cy - ry * 0.55 - k * ry * 0.19, cz - rz * 0.75 + k * 0.4, 1, 1.25, 1);
-        break;
-    }
-  }
-
   /* raster texture of the garment flat: details on the front, plain body on the back */
   async function panelTexture(THREE, g, P, front) {
     const cm = P.local.cm;
@@ -995,7 +502,7 @@
     return meshes;
   }
 
-  /* ================= the fitting room dialog ================= */
+  /* ================= the 3D viewer dialog ================= */
   Fit.settings = () => {
     if (!S.doc.fit) S.doc.fit = BodyModel.defaults('women', 'M');
     const d = BodyModel.defaults(S.doc.fit.preset || 'women', S.doc.fit.size || 'M');
@@ -1004,32 +511,27 @@
   };
   const garmentsOnPage = () => App.page().objects.filter((o) => o.type === 'group' && o.garment && Templates.get(o.garment.tpl));
 
+  /* body size controls; bare = size only (3D viewer), otherwise also arms, skin and hair (2D figure) */
   function bodyControls(m, opts = {}) {
     const u = S.doc.units || 'cm';
     const cmv = (v) => Templates.toUnits(v, u);
     return `
-      ${opts.mode !== false ? `<div class="seg full">${[['human', 'Human'], ['mannequin', 'Mannequin'], ['form', 'Dress form']].map(([k, n]) => `<button data-bm="${k}" class="${m.mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>` : ''}
       <div class="row"><select data-bp="preset">${Object.entries(BodyModel.PRESETS).map(([k, p]) => `<option value="${k}" ${m.preset === k ? 'selected' : ''}>${p.label}</option>`).join('')}</select>
         ${m.preset !== 'child' ? `<select data-bp="size">${Templates.SIZES.map((z) => `<option ${z === m.size ? 'selected' : ''}>${z}</option>`).join('')}</select>` : ''}</div>
       <details class="bm" ${opts.open ? 'open' : ''}><summary>Body measurements (${u})</summary>
         <div class="bmgrid">${BodyModel.FIELDS.map(([k, n]) => `<label>${n}<input type="number" step="${u === 'in' ? 0.25 : 0.5}" data-bf="${k}" value="${cmv(m[k])}"></label>`).join('')}
         <label>Bust shape<input type="range" min="0" max="1.4" step="0.05" data-bf="bustShape" value="${m.bustShape}"></label>
-        <label>Arms (°)<input type="range" min="8" max="50" step="1" data-bf="arms" value="${m.arms}"></label></div></details>
-      ${m.mode === 'mannequin' && opts.mode !== false ? `<p class="muted mini-h">Finish</p><div class="swatches skin">${BodyModel.MANNEQUIN.map(([n, c]) => `<button class="sw${c === m.manColor ? ' on' : ''}" style="background:${c}" title="${n}" data-bman="${c}"></button>`).join('')}</div>
-      <div class="seg full">${[['abstract', 'Abstract head'], ['sculpted', 'Sculpted face']].map(([k, n]) => `<button data-bhead="${k}" class="${(m.manHead || 'abstract') === k ? 'on' : ''}">${n}</button>`).join('')}</div>
-      <div class="row"><label>Wig <select data-bp="wig">${BodyModel.HAIR.map(([k, n]) => `<option value="${k}" ${(m.wig || 'none') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
-      ${m.wig && m.wig !== 'none' ? `<div class="swatches skin">${BodyModel.HAIR_COLORS.map((c) => `<button class="sw${c === m.hairColor ? ' on' : ''}" style="background:${c}" data-bhair="${c}"></button>`).join('')}</div>` : ''}` : ''}
-      ${m.mode === 'human' || opts.mode === false ? `<p class="muted mini-h">Skin</p><div class="swatches skin">${BodyModel.SKIN.map((c) => `<button class="sw${c === m.skin ? ' on' : ''}" style="background:${c}" data-bskin="${c}"></button>`).join('')}<label class="sw" style="background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)"><input type="color" data-bf="skin" value="${m.skin}"></label></div>
+        ${opts.bare ? '' : `<label>Arms (°)<input type="range" min="8" max="50" step="1" data-bf="arms" value="${m.arms}"></label>`}</div></details>
+      ${opts.bare ? '' : `<p class="muted mini-h">Skin</p><div class="swatches skin">${BodyModel.SKIN.map((c) => `<button class="sw${c === m.skin ? ' on' : ''}" style="background:${c}" data-bskin="${c}"></button>`).join('')}<label class="sw" style="background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)"><input type="color" data-bf="skin" value="${m.skin}"></label></div>
       <div class="row"><label>Hair <select data-bp="hair">${BodyModel.HAIR.map(([k, n]) => `<option value="${k}" ${m.hair === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
-      <div class="swatches skin">${BodyModel.HAIR_COLORS.map((c) => `<button class="sw${c === m.hairColor ? ' on' : ''}" style="background:${c}" data-bhair="${c}"></button>`).join('')}</div>` : ''}`;
+      <div class="swatches skin">${BodyModel.HAIR_COLORS.map((c) => `<button class="sw${c === m.hairColor ? ' on' : ''}" style="background:${c}" data-bhair="${c}"></button>`).join('')}</div>`}`;
   }
-  /* returns true if the body shape changed (vs. only looks) */
+  /* 'shape' if the body changed, 'look' for skin and hair only */
   function handleBodyInput(m, t, commit) {
     const u = S.doc.units || 'cm';
     if (t.dataset.bp === 'preset' && commit) { const keep = { mode: m.mode }; Object.assign(m, BodyModel.defaults(t.value, m.size || 'M'), keep); return 'shape'; }
     if (t.dataset.bp === 'size' && commit) { const keep = { mode: m.mode, skin: m.skin, hair: m.hair, hairColor: m.hairColor, arms: m.arms, fashion: m.fashion }; Object.assign(m, BodyModel.defaults(m.preset, t.value), keep); return 'shape'; }
     if (t.dataset.bp === 'hair' && commit) { m.hair = t.value; return 'look'; }
-    if (t.dataset.bp === 'wig' && commit) { m.wig = t.value; return 'look'; }
     if (t.dataset.bf) {
       const k = t.dataset.bf;
       if (k === 'skin') { m.skin = t.value; return 'look'; }
@@ -1042,10 +544,7 @@
     return null;
   }
   function handleBodyClick(m, b) {
-    if (b.dataset.bm) { m.mode = b.dataset.bm; return 'shape'; }
     if (b.dataset.bskin) { m.skin = b.dataset.bskin; return 'look'; }
-    if (b.dataset.bman) { m.manColor = b.dataset.bman; return 'look'; }
-    if (b.dataset.bhead) { m.manHead = b.dataset.bhead; return 'look'; }
     if (b.dataset.bhair) { m.hairColor = b.dataset.bhair; return 'look'; }
     return null;
   }
@@ -1061,7 +560,7 @@
     else App.selObjs().forEach((o) => { const g = App.garmentOf(o.id); if (g) sel.add(g.id); });
     if (!sel.size) gs.slice(0, 2).forEach((g) => sel.add(g.id));
     const st = { fitmap: false, spin: false, sims: [], building: 0, active: picked ? picked.id : [...sel][0] || null, handles: [], drag: null, settled: false };
-    let renderer, scene, camera, controls, bodyGroup, clothGroup, handleGroup, raf, M, floor, shadow, sideEl;
+    let renderer, scene, camera, controls, clothGroup, handleGroup, raf, M, sideEl;
     const u = () => S.doc.units || 'cm';
     const gById = (id) => gs.find((g) => g.id === id);
     const activeG = () => (st.active && sel.has(st.active) && gById(st.active)) || gs.find((g) => sel.has(g.id)) || null;
@@ -1085,7 +584,7 @@
         <div class="row"><select class="full" data-emat><option value="">No material</option>${cats.map((c) => `<optgroup label="${c}">${Fabrics.materials.filter((x) => x.cat === c).map((x) => `<option value="${x.id}" ${x.id === matId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
         <div class="row"><input type="color" data-ecol value="${col}"><span class="muted">${esc(Fabrics.colorName(col))}</span></div>
         <div class="row wrap"><button class="mini" data-eundo title="Undo (⌘Z)" ${App.canUndo() ? '' : 'disabled'}>Undo</button><button class="mini" data-eredo title="Redo (⇧⌘Z)" ${App.canRedo() ? '' : 'disabled'}>Redo</button><button class="mini" data-ereset title="Back to the standard ${esc(G.size)} measurements">Reset</button></div>
-        <p class="muted fit-note">Changes are made to your design: the flat on the page redraws to match. Drag the pink handles on the figure to change length, sleeves and width.</p>`;
+        <p class="muted fit-note">Changes are made to your design: the flat on the page redraws to match. Drag the pink handles on the garment to change length, sleeves and width.</p>`;
     }
     function refreshSide() {
       if (!sideEl) return;
@@ -1134,7 +633,7 @@
       return mat;
     }
 
-    /* ---- handles on the figure ---- */
+    /* ---- handles on the garment ---- */
     const HANDLE_KINDS = [
       { kind: 'len', params: ['length', 'inseam'], f: 1 },
       { kind: 'sleeve', params: ['sleeve'], f: 1 },
@@ -1287,7 +786,7 @@
     }
 
     const side = () => `
-      <section><h5>Figure</h5>${bodyControls(m)}</section>
+      <section><h5>Size</h5><p class="muted fit-note">Garments are shaped around an invisible body of this size.</p>${bodyControls(m, { bare: true })}</section>
       <section><h5>Wear</h5>${gs.length ? gs.map((g) => `<label class="chk wear"><input type="checkbox" data-wear="${g.id}" ${sel.has(g.id) ? 'checked' : ''}> ${esc(g.name)}</label>`).join('') : '<p class="muted">No garments on this page yet. Add one from the Library, choose its material, then come back.</p>'}
 </section>
       <section><h5>Edit garment</h5><div id="fitEdit">${editPanel()}</div></section>
@@ -1296,7 +795,7 @@
         <div class="row wrap"><button class="mini" data-view="front">Front</button><button class="mini" data-view="three">¾</button><button class="mini" data-view="side">Side</button><button class="mini" data-view="back">Back</button></div>
         <div class="row wrap"><label class="chk"><input type="checkbox" data-opt="spin"> Turntable</label><label class="chk"><input type="checkbox" data-opt="fitmap"> Fit map</label></div>
         <p class="muted" id="fitLegend" hidden><span class="fm loose"></span> loose <span class="fm ok"></span> relaxed <span class="fm snug"></span> snug <span class="fm tight"></span> tight</p></section>
-      <section><h5>Use it</h5><div class="row wrap"><button class="mini accent" data-act="redrape">Drape again</button><button class="mini" data-act="snap">Add image to page</button><button class="mini" data-act="croquis">Add 2D figure to page</button><button class="mini" data-act="png">Download image</button></div></section>`;
+      <section><h5>Use it</h5><div class="row wrap"><button class="mini accent" data-act="redrape">Drape again</button><button class="mini" data-act="snap">Add image to page</button><button class="mini" data-act="png">Download image</button></div></section>`;
 
     const body = `<div class="fit3d-wrap"><aside class="fit-side" id="fitSide">${side()}</aside><div class="fit-stage"><div id="fitCanvas"></div><div class="fit-status" id="fitStatus">Building…</div><div class="fit-tip" id="fitTip" hidden></div><p class="fit-hint">Click a garment to edit it · drag the pink handles to change it · drag elsewhere to turn · scroll to zoom</p></div></div>`;
 
@@ -1334,20 +833,6 @@
       const rim = new THREE.DirectionalLight(0xdfe8ff, 0.8);
       rim.position.set(0, 220, -260);
       scene.add(rim);
-      // floor with a soft contact shadow
-      const fc = document.createElement('canvas');
-      fc.width = fc.height = 256;
-      const fx = fc.getContext('2d');
-      const grd = fx.createRadialGradient(128, 128, 0, 128, 128, 128);
-      grd.addColorStop(0, 'rgba(0,0,0,0.38)'); grd.addColorStop(0.45, 'rgba(0,0,0,0.12)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
-      fx.fillStyle = grd; fx.fillRect(0, 0, 256, 256);
-      shadow = new THREE.Mesh(new THREE.PlaneGeometry(90, 60), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(fc), transparent: true, depthWrite: false }));
-      shadow.rotation.x = -PI / 2;
-      shadow.position.y = 0.2;
-      scene.add(shadow);
-      floor = new THREE.Mesh(new THREE.CircleGeometry(160, 64), new THREE.MeshStandardMaterial({ color: '#cfc9c1', roughness: 1 }));
-      floor.rotation.x = -PI / 2;
-      scene.add(floor);
       handleGroup = new THREE.Group();
       scene.add(handleGroup);
       const resize = () => {
@@ -1382,11 +867,22 @@
     const status = (t) => { const s = document.getElementById('fitStatus'); if (s) { s.textContent = t; s.hidden = !t; } };
 
     function setView(v) {
+      st.view = v;
       const H = m.height;
       const tgt = new THREE.Vector3(0, H * 0.53, 0);
-      const d = H * 3.1;
+      let d = H * 3.1;
+      // frame what is being worn
+      let y0 = Infinity, y1 = -Infinity, xw = 0;
+      for (const sim of st.sims) {
+        const p = sim.cloth.pos;
+        for (let i = 0; i < p.length; i += 3) { if (p[i + 1] < y0) y0 = p[i + 1]; if (p[i + 1] > y1) y1 = p[i + 1]; xw = Math.max(xw, Math.abs(p[i]), Math.abs(p[i + 2])); }
+      }
+      if (y1 > y0) {
+        tgt.set(0, (y0 + y1) / 2, 0);
+        d = Math.max(y1 - y0, xw * 2, 40) * 2.6 + 30;
+      }
       const a = { front: 0, three: 0.6, side: PI / 2, back: PI }[v] ?? 0;
-      camera.position.set(Math.sin(a) * d, H * 0.62, Math.cos(a) * d);
+      camera.position.set(Math.sin(a) * d, tgt.y + d * 0.04, Math.cos(a) * d);
       controls.target.copy(tgt);
       controls.update();
     }
@@ -1396,15 +892,13 @@
       gs = garmentsOnPage();
       hideHandles();
       M = BodyModel.build(m);
-      if (bodyGroup) { scene.remove(bodyGroup); bodyGroup.traverse((o) => o.geometry && o.geometry.dispose()); }
-      bodyGroup = buildBodyMeshes(THREE, M, m);
-      scene.add(bodyGroup);
       if (!shape && st.sims.length) return;
       if (clothGroup) { scene.remove(clothGroup); clothGroup.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
       clothGroup = new THREE.Group();
       scene.add(clothGroup);
       st.sims = [];
-      const collide = BodyModel.collider(M, { arms: m.mode !== 'form', legs: m.mode !== 'form', head: m.mode !== 'form' });
+      // the body is never drawn: it only gives the garments their worn shape
+      const collide = BodyModel.collider(M);
       const wear = gs.filter((g) => sel.has(g.id)).sort((a, b) => (LAYER[Templates.get(a.garment.tpl).cat] ?? 2) - (LAYER[Templates.get(b.garment.tpl).cat] ?? 2));
       status(wear.length ? 'Cutting panels…' : '');
       let layer = 0;
@@ -1421,6 +915,9 @@
       }
       report();
       if (wear.length) status('Sewing…');
+      // frame the garments whenever a different set is being viewed
+      const key = wear.map((g) => g.id).join();
+      if (key !== st.framed) { st.framed = key; setView(st.view || 'three'); }
     }
 
     function pushPositions(sim) {
@@ -1495,19 +992,15 @@
     }
 
     function snapshot() {
-      floor.visible = false;
-      shadow.visible = false;
       handleGroup.visible = false;
       renderer.setClearColor(0x000000, 0);
       renderer.render(scene, camera);
       const c = renderer.domElement;
-      // crop to the figure
+      // crop to the garments
       const t = document.createElement('canvas');
       t.width = c.width; t.height = c.height;
       const tx = t.getContext('2d');
       tx.drawImage(c, 0, 0);
-      floor.visible = true;
-      shadow.visible = true;
       handleGroup.visible = true;
       const d = tx.getImageData(0, 0, t.width, t.height).data;
       let x0 = t.width, y0 = t.height, x1 = 0, y1 = 0;
@@ -1561,21 +1054,20 @@
           const url = snapshot();
           await App.placeImage(url);
           const o = App.selObjs()[0];
-          if (o) { o.name = '3D fitting — ' + BodyModel.PRESETS[m.preset].label; App.commit(); }
+          if (o) { o.name = '3D view'; App.commit(); }
           return UI.toast('Added the 3D view to the page.');
         }
         if (b.dataset.act === 'png') {
           const url = snapshot();
           const blob = await (await fetch(url)).blob();
-          const res = await Store.save({ name: `${A.safeName(S.doc.name)} - 3D fitting.png`, data: blob, ext: 'png' });
+          const res = await Store.save({ name: `${A.safeName(S.doc.name)} - 3D view.png`, data: blob, ext: 'png' });
           if (res && res.ok) UI.toast('Image saved');
           return;
         }
-        if (b.dataset.act === 'croquis') { Fit.addCroquis(m); return UI.toast('Added a 2D figure with these measurements to the page.'); }
       });
     }
 
-    await UI.modal('3D fitting room', body, [], 'xl fit3d');
+    await UI.modal('3D viewer', body, [], 'xl fit3d');
     st.building++;
     if (st.cleanup) st.cleanup();
     App.commit();

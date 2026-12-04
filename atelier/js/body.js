@@ -1,5 +1,5 @@
 /* Atelier — a parametric human body built from real measurements (cm).
-   One model drives the 3D mannequin/human, the cloth collision surface and the 2D croquis.
+   One model drives the cloth collision surface of the 3D viewer (the body itself is never drawn) and the 2D croquis.
    Axes: y up from the floor, x to the figure's left (viewer's right), z forward. */
 (() => {
   'use strict';
@@ -20,7 +20,6 @@
   ];
   B.SKIN = ['#f6dccb', '#eac3a6', '#d8a582', '#c08a63', '#9c6b48', '#7a4e33', '#5b3824', '#3e2618'];
   B.HAIR = [['none', 'None'], ['short', 'Short'], ['crop', 'Buzz cut'], ['bob', 'Bob'], ['long', 'Long'], ['ponytail', 'Ponytail'], ['bun', 'Bun'], ['curly', 'Curly / afro'], ['braids', 'Braids']];
-  B.MANNEQUIN = [['Gloss white', '#f3f2ef'], ['Ivory', '#eae2d3'], ['Flesh', '#e4c09c'], ['Silver', '#c9ccd1'], ['Black', '#2a2a2d']];
   B.HAIR_COLORS = ['#1b1512', '#3b2a20', '#6a4a32', '#a27a4e', '#d8b47a', '#b4542f', '#8d8d8d', '#e9e4dc'];
 
   B.defaults = (preset = 'women', size = 'M') => {
@@ -29,13 +28,10 @@
     if (preset !== 'child') for (const key in B.SIZE_STEP) p[key] += B.SIZE_STEP[key] * k;
     return {
       preset, size, ...p,
-      mode: 'human', // human | mannequin | form
+      mode: 'human',
       skin: preset === 'men' ? B.SKIN[2] : B.SKIN[1],
       hair: preset === 'men' ? 'short' : preset === 'child' ? 'ponytail' : 'long',
       hairColor: B.HAIR_COLORS[1],
-      manColor: B.MANNEQUIN[0][1],
-      manHead: 'abstract', // abstract | sculpted
-      wig: 'none',
       arms: 18, // degrees from vertical
       fashion: false,
     };
@@ -65,7 +61,6 @@
     };
   };
   const gauss = (x, s) => Math.exp(-(x * x) / (2 * s * s));
-  B.pchip = pchip;
 
   B.build = (m) => {
     const H = m.height;
@@ -286,158 +281,6 @@
     };
     fn.arms = withArms;
     return fn;
-  };
-
-  /* ---------- one smooth skin over torso, neck, legs and arms ----------
-     Each part is a distance field; they are blended where they meet (shoulders, armpits, hips, neck)
-     and the result is meshed with surface nets. Returns flat arrays (cm). */
-  const smin = (a, b, k) => {
-    const h = Math.max(k - Math.abs(a - b), 0) / k;
-    return Math.min(a, b) - h * h * k * 0.25;
-  };
-  B.surface = (M, h = 0.85, opts = {}) => {
-    const form = !!opts.form;
-    const { y, ring } = M;
-    const BIG = 1e4;
-    const yTop = M.y0 + (M.N - 1) * M.dy;
-    let maxR = 0;
-    for (let i = 0; i < M.N; i++) maxR = Math.max(maxR, ring[i * 5], ring[i * 5 + 1] + Math.abs(ring[i * 5 + 2]) + ring[i * 5 + 3] + ring[i * 5 + 4]);
-    maxR += 3;
-    const torso = (px, py, pz) => {
-      const f = (py - M.y0) / M.dy, fc = Math.max(0, Math.min(M.N - 1, f));
-      const i0 = Math.floor(fc), i1 = Math.min(M.N - 1, i0 + 1), t = fc - i0;
-      const cz = ring[i0 * 5 + 2] + (ring[i1 * 5 + 2] - ring[i0 * 5 + 2]) * t;
-      const z = pz - cz, rho = Math.hypot(px, z), th = Math.atan2(z, px);
-      const R = M.torsoR(i0, th) * (1 - t) + M.torsoR(i1, th) * t;
-      let d = (rho - R) * 0.9;
-      const out = py < M.y0 ? M.y0 - py : py > yTop ? py - yTop : 0;
-      if (out > 0) d = d > 0 ? Math.hypot(d, out) : out;
-      if (opts.torsoBottom != null) d = Math.max(d, opts.torsoBottom - py);
-      return d;
-    };
-    const withLegs = opts.legs !== false;
-    const legB = opts.legBottom != null ? opts.legBottom : y.ankle * 0.45, legT = y.crotch + 13;
-    const leg = (px, py, pz, sd) => {
-      const yc = Math.max(legB, Math.min(legT, py));
-      const L = M.legAt(yc);
-      const rz = L.r * L.d;
-      const q = Math.hypot((px - sd * L.cx) / L.r, (pz - L.cz) / rz);
-      let d = (q - 1) * Math.min(L.r, rz);
-      const out = py < legB ? legB - py : py > legT ? py - legT : 0;
-      if (out > 0) d = d > 0 ? Math.hypot(d, out) : out;
-      if (opts.legBottom != null) d = Math.max(d, legB - py); // cut flat, like a dress form
-      return d;
-    };
-    // a dress form ends each shoulder in a rounded cap instead of an arm
-    const caps = form
-      ? M.arms.map((A) => {
-          const J = A.segs[0].a;
-          return { x: J.x - A.side * M.uaR * 0.45, y: J.y - M.uaR * 0.35, z: -0.3 };
-        })
-      : [];
-    const cap = (px, py, pz, c) => (Math.hypot((px - c.x) / (M.uaR * 0.85), (py - c.y) / (M.uaR * 1.35), (pz - c.z) / (M.uaR * 1.2)) - 1) * M.uaR * 0.85;
-    const arms = (form || opts.arms === false ? [] : M.arms).map((A) => {
-      const J = A.segs[0].a, W = A.segs[1].b;
-      const L = Math.hypot(W.x - J.x, W.y - J.y), ax = (W.x - J.x) / L, ay = (W.y - J.y) / L;
-      const ux = -ay * A.side, uy = ax * A.side;
-      const r0 = M.armProfile(0).r;
-      const del = { x: J.x + ax * M.uaR * 0.75 - ux * M.uaR * 0.12, y: J.y + ay * M.uaR * 0.75 - uy * M.uaR * 0.12, z: -0.2 };
-      const box = { x0: Math.min(J.x, W.x) - r0 - 4, x1: Math.max(J.x, W.x) + r0 + 4, y0: Math.min(J.y, W.y) - r0 - 4, y1: Math.max(J.y, W.y) + r0 + 4 };
-      const fn = (px, py, pz) => {
-        const vx = px - J.x, vy = py - J.y;
-        const s = vx * ax + vy * ay, sc = Math.max(0, Math.min(L, s));
-        const pr = M.armProfile(sc), r = pr.r * 0.92;
-        const dx = px - (J.x + ax * sc), dy = py - (J.y + ay * sc);
-        const lat = dx * ux + dy * uy, along = s - sc;
-        let d = (Math.hypot(lat / pr.f, pz, along) - r) * pr.f;
-        // deltoid: a soft ellipsoid over the shoulder joint
-        const ex = px - del.x, ey = py - del.y, ez = pz - del.z;
-        const el = ex * ux + ey * uy, ea = ex * ax + ey * ay;
-        const qd = Math.hypot(el / (M.uaR * 0.95), ea / (M.uaR * 1.5), ez / M.uaR);
-        return smin(d, (qd - 1) * M.uaR * 0.95, 1.5);
-      };
-      return { fn, box };
-    });
-    const nk = M.neck, nA = { y: y.neckBase - 4, z: nk.cz - (form ? 0 : 0.9) }, nB = { y: form ? y.neckBase + 4.5 : nk.y1 + 1.5, z: nk.cz + (form ? 0 : 0.6) };
-    const neck = (px, py, pz) => {
-      const vy = nB.y - nA.y, vz = nB.z - nA.z, L2 = vy * vy + vz * vz;
-      const t = Math.max(0, Math.min(1, ((py - nA.y) * vy + (pz - nA.z) * vz) / L2));
-      const d = Math.hypot(px, py - (nA.y + vy * t), pz - (nA.z + vz * t)) - nk.r * (1 - 0.04 * t);
-      return form ? Math.max(d, py - nB.y) : d;
-    };
-    const field = (px, py, pz) => {
-      let d = BIG;
-      if (py > M.y0 - 4 && py < yTop + 4 && Math.abs(px) < maxR && Math.abs(pz) < maxR) d = torso(px, py, pz);
-      if (py > nA.y - 4 && py < nB.y + nk.r + 2 && Math.abs(px) < nk.r + 5) d = smin(d, neck(px, py, pz), 3);
-      if (withLegs && py < legT + 5) {
-        const dl = Math.min(leg(px, py, pz, -1), leg(px, py, pz, 1));
-        d = smin(d, dl, 2.5);
-      }
-      for (const c of caps) if (Math.abs(py - c.y) < M.uaR * 2 + 3) d = smin(d, cap(px, py, pz, c), 2.5);
-      for (const A of arms)
-        if (px > A.box.x0 && px < A.box.x1 && py > A.box.y0 && py < A.box.y1 && Math.abs(pz) < 12) d = smin(d, A.fn(px, py, pz), 2.2);
-      return d;
-    };
-    // grid
-    let gx0 = -maxR, gx1 = maxR;
-    for (const A of arms) { gx0 = Math.min(gx0, A.box.x0); gx1 = Math.max(gx1, A.box.x1); }
-    const gy0 = (withLegs ? legB : opts.torsoBottom != null ? opts.torsoBottom : M.y0) - 2, gy1 = nB.y + nk.r + 2, gz0 = -maxR, gz1 = maxR;
-    const nx = Math.ceil((gx1 - gx0) / h) + 1, ny = Math.ceil((gy1 - gy0) / h) + 1, nz = Math.ceil((gz1 - gz0) / h) + 1;
-    const F = new Float32Array(nx * ny * nz);
-    // coarse pass: skip blocks that are clearly far from the surface
-    const C = 4, cx = Math.ceil(nx / C) + 1, cy = Math.ceil(ny / C) + 1, cz = Math.ceil(nz / C) + 1;
-    const coarse = new Float32Array(cx * cy * cz);
-    for (let k = 0; k < cz; k++) for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) coarse[i + cx * (j + cy * k)] = field(gx0 + i * C * h, gy0 + j * C * h, gz0 + k * C * h);
-    const reach = C * h * 1.8;
-    for (let k = 0; k < nz; k++) {
-      const pz = gz0 + k * h, kc = Math.round(k / C);
-      for (let j = 0; j < ny; j++) {
-        const py = gy0 + j * h, jc = Math.round(j / C);
-        for (let i = 0; i < nx; i++) {
-          const v = coarse[Math.round(i / C) + cx * (jc + cy * kc)];
-          F[i + nx * (j + ny * k)] = Math.abs(v) > reach ? v : field(gx0 + i * h, py, pz);
-        }
-      }
-    }
-    // surface nets
-    const pos = [], idx = [];
-    const cell = new Int32Array(nx * ny * nz).fill(-1);
-    const offs = [0, 1, nx, nx + 1, nx * ny, nx * ny + 1, nx * ny + nx, nx * ny + nx + 1];
-    const cxyz = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]];
-    const E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
-    const v = new Float32Array(8);
-    for (let k = 0; k < nz - 1; k++)
-      for (let j = 0; j < ny - 1; j++)
-        for (let i = 0; i < nx - 1; i++) {
-          const b = i + nx * (j + ny * k);
-          let mask = 0;
-          for (let c = 0; c < 8; c++) { v[c] = F[b + offs[c]]; if (v[c] < 0) mask |= 1 << c; }
-          if (mask === 0 || mask === 255) continue;
-          let sx = 0, sy = 0, sz = 0, n = 0;
-          for (const [a, c] of E) {
-            if ((v[a] < 0) === (v[c] < 0)) continue;
-            const t = v[a] / (v[a] - v[c]);
-            sx += cxyz[a][0] + (cxyz[c][0] - cxyz[a][0]) * t;
-            sy += cxyz[a][1] + (cxyz[c][1] - cxyz[a][1]) * t;
-            sz += cxyz[a][2] + (cxyz[c][2] - cxyz[a][2]) * t;
-            n++;
-          }
-          cell[b] = pos.length / 3;
-          pos.push(gx0 + (i + sx / n) * h, gy0 + (j + sy / n) * h, gz0 + (k + sz / n) * h);
-        }
-    const quad = (a, b2, c, d, flip) => {
-      if (a < 0 || b2 < 0 || c < 0 || d < 0) return;
-      if (flip) idx.push(a, b2, c, a, c, d); else idx.push(a, d, c, a, c, b2);
-    };
-    for (let k = 1; k < nz - 1; k++)
-      for (let j = 1; j < ny - 1; j++)
-        for (let i = 1; i < nx - 1; i++) {
-          const p = i + nx * (j + ny * k), f0 = F[p] < 0;
-          if (f0 !== F[p + 1] < 0) quad(cell[p - nx - nx * ny], cell[p - nx * ny], cell[p], cell[p - nx], f0);
-          if (f0 !== F[p + nx] < 0) quad(cell[p - 1 - nx * ny], cell[p - 1], cell[p], cell[p - nx * ny], f0);
-          if (f0 !== F[p + nx * ny] < 0) quad(cell[p - 1 - nx], cell[p - nx], cell[p], cell[p - 1], f0);
-        }
-    return { pos: new Float32Array(pos), idx: new Uint32Array(idx), field };
   };
 
   /* half-width of the body (torso, or both legs) at a height */
