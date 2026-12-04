@@ -289,3 +289,38 @@ table.chart .cur { background: rgba(224,69,123,.16); color: #fff; }
 .stitch-prev svg { display: block; width: 100%; height: 26px; background: #f4f1ec; border-radius: 6px; padding: 3px 6px; box-sizing: border-box; }
 .stitch-prev p { margin: 4px 0 0; font-size: 11.5px; }
 .lib-head > .mini { width: 100%; }
+
+/* ---- 3D fitting room & custom figure ---- */
+.modal.fit3d { width: min(1400px, 100%); height: calc(100vh - 40px); }
+.modal.fit3d .mbody { padding: 0; flex: 1; min-height: 0; overflow: hidden; }
+.fit3d-wrap { display: grid; grid-template-columns: 300px 1fr; height: 100%; }
+.fit-side { overflow-y: auto; padding: 4px 16px 16px; display: grid; gap: 10px; align-content: start; border-right: 1px solid var(--line); }
+.fit-side section { display: grid; gap: 7px; }
+.fit-side h5 { margin: 8px 0 0; }
+.fit-side .row { flex-wrap: wrap; }
+.fit-side select { min-width: 0; }
+.fit-stage { position: relative; min-height: 0; background: radial-gradient(ellipse at 50% 35%, #f4f1ec 0%, #d9d3cb 70%, #c3bcb3 100%); border-radius: 0 0 14px 0; overflow: hidden; }
+#fitCanvas { position: absolute; inset: 0; }
+#fitCanvas canvas { display: block; cursor: grab; }
+#fitCanvas canvas:active { cursor: grabbing; }
+.fit-status { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); background: rgba(22,22,26,.85); color: #fff; padding: 6px 14px; border-radius: 99px; font-size: 12.5px; pointer-events: none; }
+.fit-status[hidden] { display: none; }
+.fit-hint { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; color: #5a5650; font-size: 11.5px; margin: 0; pointer-events: none; }
+details.bm summary { cursor: pointer; color: #c9c9d2; font-size: 12.5px; padding: 3px 0; }
+.bmgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin-top: 6px; }
+.bmgrid label { display: grid; gap: 2px; font-size: 11.5px; color: var(--muted); }
+.bmgrid input[type=number] { width: 100%; box-sizing: border-box; }
+.swatches.skin { grid-template-columns: repeat(9, 1fr); gap: 4px; }
+.swatches.skin .sw.on { box-shadow: 0 0 0 2px var(--accent), 0 0 0 1px #000; }
+.mini-h { margin: 2px 0 -2px; font-size: 11.5px; }
+.wear { font-size: 12.5px; color: #dcdce3 !important; }
+.fitcard { background: #1f1f24; border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font-size: 12px; margin-top: 6px; display: grid; gap: 3px; }
+.fitrow { display: grid; grid-template-columns: 46px 1fr; gap: 0 6px; }
+.fitrow span:nth-child(2) { color: var(--muted); }
+.fitrow em { grid-column: 2; font-style: normal; font-weight: 600; }
+.v-tootight em { color: #ff6b6b; } .v-stretchfit em, .v-closefit em { color: #ffcf5a; } .v-fitted em, .v-regular em { color: #7fdc8f; } .v-relaxed em, .v-oversized em { color: #7fb4ff; }
+.fm { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin: 0 2px 0 6px; vertical-align: -1px; }
+.fm.loose { background: #5999ff; } .fm.ok { background: #73d980; } .fm.snug { background: #ffd94d; } .fm.tight { background: #ff4d4d; }
+.figdlg { display: grid; grid-template-columns: 300px 1fr; gap: 12px; height: min(640px, calc(100vh - 200px)); }
+.figdlg .fit-side { border-right: 0; padding: 0 4px 0 0; }
+.figprev { background: #f4f1ec; border-radius: 10px; padding: 12px; min-height: 0; }

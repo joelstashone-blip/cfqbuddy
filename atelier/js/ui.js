@@ -140,6 +140,9 @@
       ['Place image…', 'place', SH + CMD + 'P'],
       ['Import garment photo (to scale)…', 'importPhoto', ''],
       ['Add ruler scale bar', 'scaleBar', ''],
+      '-',
+      ['Custom figure from measurements…', 'figure', ''],
+      ['3D fitting room…', 'fitting', SH + CMD + 'F'],
       ['Export…', 'export', CMD + 'E'],
       ['Tech pack…', 'techpack', SH + CMD + 'T'],
     ]],
@@ -209,6 +212,8 @@
       saveAs: () => save(true),
       place: placeImageDialog,
       importPhoto: importPhotoDialog,
+      fitting: () => Fitting.open(),
+      figure: () => Fitting.figureDialog(),
       scaleBar: scaleBarDialog,
       export: exportDialog,
       techpack: () => TechPack.open(),
@@ -490,7 +495,7 @@
       <div class="poms">${rows || '<p class="muted">Measurements are unavailable because the outline was edited by hand. Press Reset to rebuild it.</p>'}</div>
       <p class="muted realsize">Real size: ${Templates.fmt(b.w * G.cm, u)} wide × ${Templates.fmt(b.h * G.cm, u)} long</p>
       <div class="row wrap"><label class="chk"><input type="checkbox" data-showdims ${S.showDims ? 'checked' : ''}> Show on canvas</label>
-        <button class="mini" data-action="gReset" title="Back to the standard ${esc(G.size)} measurements">Reset</button><button class="mini" data-action="gChart">Size chart</button></div>`
+        <button class="mini accent" data-action="g3d">Try on in 3D</button><button class="mini" data-action="gReset" title="Back to the standard ${esc(G.size)} measurements">Reset</button><button class="mini" data-action="gChart">Size chart</button></div>`
     );
   }
 
@@ -776,6 +781,7 @@
       if (b.dataset.units) { S.doc.units = b.dataset.units; App.commit(); return buildOptions(); }
       if (b.dataset.action === 'gReset' && g0) { g0.garment.adj = {}; App.regenGarment(g0); return App.commit(); }
       if (b.dataset.action === 'gChart' && g0) return sizeChartDialog(g0);
+      if (b.dataset.action === 'g3d' && g0) return Fitting.open(g0.id);
       if (b.dataset.matsw) { panelState.mat.color = b.dataset.matsw; return applyMat(); }
       if (b.dataset.action === 'applyMat') return applyMat();
       const im = App.selObjs()[0];
@@ -900,6 +906,7 @@
         <div class="seg full">${Templates.FITS.map(([k, n]) => `<button data-libfit="${k}" class="${L.fit === k ? 'on' : ''}" title="${n}">${n.replace('swear', '')}</button>`).join('')}</div>
         <div class="row"><label>Size <select id="libSize">${Templates.SIZES.map((z) => `<option ${z === L.size ? 'selected' : ''}>${z}</option>`).join('')}</select></label>
         <input id="libSearch" type="search" placeholder="Search garments" value="${esc(L.q)}"></div>
+        <div class="row"><button class="mini" data-cmd="figure" title="Build a figure from body measurements, skin tone and hair">+ Custom figure</button><button class="mini" data-cmd="fitting" title="Try garments on a 3D body">3D fitting room</button></div>
         <button class="mini" data-cmd="importPhoto" title="Place a photo of a garment and set its real size from a ruler in the picture">+ Garment photo to scale</button>
       </div><div id="libList">${libraryList()}</div>`;
   }
@@ -1513,7 +1520,7 @@
           ']': e.shiftKey ? 'front' : 'forward', '}': 'front', '[': e.shiftKey ? 'back' : 'backward', '{': 'back',
           '0': 'fit', '1': 'actual', '=': 'zoomIn', '+': 'zoomIn', '-': 'zoomOut', "'": e.shiftKey ? 'snap' : 'grid', '"': 'snap',
           '2': e.altKey ? 'unlockAll' : 'lock', '3': e.altKey ? 'showAll' : 'hide',
-          p: e.shiftKey ? 'place' : null, t: e.shiftKey ? 'techpack' : null,
+          p: e.shiftKey ? 'place' : null, t: e.shiftKey ? 'techpack' : null, f: e.shiftKey ? 'fitting' : null,
         };
         const c = map[lower] || map[k] || (e.code === 'Digit2' ? (e.altKey ? 'unlockAll' : 'lock') : e.code === 'Digit3' ? (e.altKey ? 'showAll' : 'hide') : null);
         if (c) { e.preventDefault(); UI.cmd(c); }

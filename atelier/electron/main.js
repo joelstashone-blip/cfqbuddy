@@ -99,6 +99,8 @@ function buildMenu() {
         { label: 'Add Ruler Scale Bar', click: send('scaleBar') },
         { label: 'Export…', accelerator: 'CmdOrCtrl+E', click: send('export') },
         { label: 'Tech Pack…', accelerator: 'Shift+CmdOrCtrl+T', click: send('techpack') },
+        { label: '3D Fitting Room…', accelerator: 'Shift+CmdOrCtrl+F', click: send('fitting') },
+        { label: 'Custom Figure from Measurements…', click: send('figure') },
         { type: 'separator' },
         { role: 'close' },
       ],

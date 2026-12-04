@@ -19,7 +19,7 @@
     "productName": "Atelier",
     "copyright": "Made for one designer",
     "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["index.html", "css/**", "js/**", "electron/**", "build/icon.svg"],
+    "files": ["index.html", "css/**", "js/**", "vendor/**", "electron/**", "build/icon.svg"],
     "fileAssociations": [
       { "ext": "atelier", "name": "Atelier Collection", "role": "Editor" }
     ],

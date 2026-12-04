@@ -15,6 +15,7 @@
     <input id="docName" aria-label="Collection name" spellcheck="false">
     <div class="menubar-right">
       <button id="installBtn" class="pill accent" hidden>Install as Mac app</button>
+      <button class="pill" onclick="UI.cmd('fitting')">3D fitting</button>
       <button class="pill" onclick="UI.cmd('techpack')">Tech pack</button>
       <button class="pill accent" onclick="UI.cmd('export')">Export</button>
     </div>
@@ -62,6 +63,9 @@
 <script src="js/app.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/techpack.js"></script>
+<script src="vendor/three.min.js"></script>
+<script src="js/body.js"></script>
+<script src="js/fitting.js"></script>
 <script>App.start();</script>
 </body>
 </html>
