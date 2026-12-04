@@ -464,7 +464,7 @@
     const bx = P.bounds.minx / cm, by = P.bounds.miny / cm, bw = (P.bounds.maxx - P.bounds.minx) / cm, bh = (P.bounds.maxy - P.bounds.miny) / cm;
     const pxPerCm = Math.min(14, 2048 / ((P.bounds.maxx - P.bounds.minx) || 1), 2048 / ((P.bounds.maxy - P.bounds.miny) || 1));
     const W = Math.max(64, Math.round((P.bounds.maxx - P.bounds.minx) * pxPerCm)), H = Math.max(64, Math.round((P.bounds.maxy - P.bounds.miny) * pxPerCm));
-    const kids = front ? g.children : [P.local.bd];
+    const kids = front ? g.children : [P.local.bd, ...g.children.filter((c) => c.role === 'wear' && c.wear && c.wear.kind === 'wash')];
     const r = App.objectsSVG(kids.map((k) => (front ? k : { ...k, stroke: { ...(k.stroke || {}), width: (k.stroke || {}).width * 0.6 } })), { exp: true, pre: 'tx' + (front ? 'f' : 'b') });
     const pad = Math.max(bw, bh) * 0.01;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="${bx - pad} ${by - pad} ${bw + pad * 2} ${bh + pad * 2}" preserveAspectRatio="none"><defs>${r.defs}</defs>${r.body}</svg>`;
@@ -569,7 +569,7 @@
     if (picked) sel.add(picked.id);
     else App.selObjs().forEach((o) => { const g = App.garmentOf(o.id); if (g) sel.add(g.id); });
     if (!sel.size) gs.slice(0, 2).forEach((g) => sel.add(g.id));
-    const st = { fitmap: false, spin: false, reshape: false, ghostOn: false, ghost: null, sims: [], building: 0, active: picked ? picked.id : [...sel][0] || null, handles: [], drag: null, settled: false };
+    const st = { fitmap: false, spin: false, reshape: false, distress: false, ghostOn: false, ghost: null, sims: [], building: 0, active: picked ? picked.id : [...sel][0] || null, handles: [], drag: null, settled: false };
     let renderer, scene, camera, controls, clothGroup, handleGroup, raf, M, sideEl;
     const u = () => S.doc.units || 'cm';
     const gById = (id) => gs.find((g) => g.id === id);
@@ -593,6 +593,16 @@
           .join('')}</div>
         <div class="row"><select class="full" data-emat><option value="">No material</option>${cats.map((c) => `<optgroup label="${c}">${Fabrics.materials.filter((x) => x.cat === c).map((x) => `<option value="${x.id}" ${x.id === matId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
         <div class="row"><input type="color" data-ecol value="${col}"><span class="muted">${esc(Fabrics.colorName(col))}</span></div>
+        <div class="rsbox${st.distress ? ' on' : ''}">
+          <button class="mini${st.distress ? ' accent' : ''}" data-edis title="Paint fading, sanding, bleach, whiskers, rips, holes and fraying onto the garment">${st.distress ? '✓ Distress brush on' : 'Distress brush'}</button>
+          ${st.distress ? `<select class="full" data-ewk>${Distress.KINDS.map(([k, n, , tip]) => `<option value="${k}" ${S.wearOpt.kind === k ? 'selected' : ''}>${n} — ${esc(tip)}</option>`).join('')}</select>
+          <label class="rsl">Size <input type="range" min="0.5" max="20" step="0.5" data-ewr value="${App.wearSize(S.wearOpt.kind)}"><output>${Templates.fmt(App.wearSize(S.wearOpt.kind), un)}</output></label>
+          <label class="rsl">Strength <input type="range" min="0.1" max="1" step="0.05" data-ews value="${S.wearOpt.s}"></label>
+          <label class="chk"><input type="checkbox" data-ewsym ${S.wearOpt.sym ? 'checked' : ''}> Mirror</label>
+          <p class="muted fit-note">Paint on the garment to fade, sand, bleach or dirty it; click to stamp whiskers, a rip or a hole; drag along a hem to fray it.</p>` : ''}
+          ${['fade', 'acid', 'grime'].map((k) => `<label class="rsl wash"><span>${{ fade: 'Faded', acid: 'Acid wash', grime: 'Vintage grime' }[k]}</span><input type="range" min="0" max="1" step="0.05" data-ewash="${k}" value="${(G.wash || {})[k] || 0}"></label>`).join('')}
+          ${(G.wear && G.wear.length) || G.wash ? `<button class="mini" data-eunwear>Remove distressing${G.wear && G.wear.length ? ` (${G.wear.length})` : ''}</button>` : ''}
+        </div>
         <div class="rsbox${st.reshape ? ' on' : ''}">
           <button class="mini${st.reshape ? ' accent' : ''}" data-ersh title="Drag anywhere on the garment to pull its shape">${st.reshape ? '✓ Reshape brush on' : 'Reshape brush'}</button>
           ${st.reshape ? `<label class="rsl">Brush <input type="range" min="2" max="30" step="0.5" data-ersr value="${S.reshape.r}"><output>${Templates.fmt(S.reshape.r, un)}</output></label>
@@ -859,12 +869,83 @@
       st.active = D.g.id;
       if (App.reshape(D.g, App.makePull(D.g, D.fp.x, D.fp.y, D.fd.x, D.fd.y, S.reshape.r, S.reshape.sym))) designChanged();
     }
+    /* ---- distress brush: paint effects onto the flat through the cloth under the cursor ---- */
+    function flatHit(e, gid) {
+      const rc = ray();
+      rc.setFromCamera(pointerNDC(e), camera);
+      const objs = clothGroup.children.filter((o) => !gid || o.userData.gid === gid);
+      const hit = rc.intersectObjects(objs, false)[0];
+      if (!hit || !hit.face || !hit.object.userData.gid) return null;
+      const sim = st.sims.find((x) => x.cloth.g.id === hit.object.userData.gid);
+      if (!sim) return null;
+      const P = sim.cloth.P, pa = hit.object.geometry.attributes.position;
+      const V = (i) => new THREE.Vector3().fromBufferAttribute(pa, i);
+      const { a, b, c } = hit.face;
+      const bary = new THREE.Triangle(V(a), V(b), V(c)).getBarycoord(hit.point, new THREE.Vector3());
+      const fa = P.verts[a], fb = P.verts[b], fc = P.verts[c];
+      return { sim, point: hit.point, fp: { x: fa.x * bary.x + fb.x * bary.y + fc.x * bary.z, y: fa.y * bary.x + fb.y * bary.y + fc.y * bary.z } };
+    }
+    function startPaint(e) {
+      if (!clothGroup) return false;
+      const h = flatHit(e);
+      if (!h) return false;
+      st.paint = { g: h.sim.cloth.g, pts: [h.fp], dots: [] };
+      paintDot(h.point);
+      return true;
+    }
+    function paintDot(p) {
+      const d = new THREE.Mesh(new THREE.SphereGeometry(0.6, 10, 8), new THREE.MeshBasicMaterial({ color: '#e0457b', depthTest: false, transparent: true, opacity: 0.8 }));
+      d.renderOrder = 1001;
+      d.position.copy(p);
+      handleGroup.add(d);
+      st.paint.dots.push(d);
+    }
+    function movePaint(e) {
+      const D = st.paint, h = flatHit(e, D.g.id);
+      if (!h) return;
+      const l = D.pts[D.pts.length - 1];
+      if (Math.hypot(h.fp.x - l.x, h.fp.y - l.y) < 0.4) return;
+      D.pts.push(h.fp);
+      paintDot(h.point);
+    }
+    async function endPaint() {
+      const D = st.paint;
+      st.paint = null;
+      controls.enabled = true;
+      D.dots.forEach((d) => { handleGroup.remove(d); d.geometry.dispose(); d.material.dispose(); });
+      st.active = D.g.id;
+      const kind = App.wearStroke(D.g, D.pts);
+      if (kind === 'hole') return designChanged();
+      App.commit();
+      refreshSide();
+      retexture(D.g);
+    }
+    /* repaint a garment's cloth from its flat without draping it again */
+    async function retexture(g) {
+      for (const sim of st.sims) {
+        if (sim.cloth.g.id !== g.id) continue;
+        const [tf, tb] = await Promise.all([panelTexture(THREE, g, sim.cloth.P, true), panelTexture(THREE, g, sim.cloth.P, false)]);
+        sim.meshes.forEach((mesh) => {
+          const tx = mesh.userData.s === 0 ? tf : tb, old = mesh.material.map;
+          mesh.material.map = tx.tex;
+          mesh.material.needsUpdate = true;
+          if (old) old.dispose();
+        });
+      }
+    }
     function bindStage() {
       const cv = renderer.domElement;
       let down = null;
       cv.addEventListener('pointerdown', (e) => {
         down = { x: e.clientX, y: e.clientY };
         const h = e.button === 0 && hitHandle(e);
+        if (!h && e.button === 0 && st.distress && startPaint(e)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          controls.enabled = false;
+          cv.setPointerCapture(e.pointerId);
+          return;
+        }
         if (!h && e.button === 0 && st.reshape && startReshape(e)) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -882,8 +963,9 @@
       }, true);
       cv.addEventListener('pointermove', (e) => {
         if (st.rs) return moveReshape(e);
+        if (st.paint) return movePaint(e);
         const D = st.drag;
-        if (!D) { cv.style.cursor = hitHandle(e) ? 'grab' : st.reshape ? 'crosshair' : ''; return; }
+        if (!D) { cv.style.cursor = hitHandle(e) ? 'grab' : st.reshape || st.distress ? 'crosshair' : ''; return; }
         cv.style.cursor = 'grabbing';
         const L2 = D.dir.x ** 2 + D.dir.y ** 2 || 1;
         const d = ((e.clientX - D.x) * D.dir.x + (e.clientY - D.y) * D.dir.y) / L2;
@@ -902,6 +984,7 @@
       });
       const end = (e) => {
         if (st.rs) return endReshape();
+        if (st.paint) return endPaint();
         const D = st.drag;
         if (D) {
           st.drag = null;
@@ -1015,7 +1098,7 @@
       st.cleanup = () => { document.removeEventListener('keydown', keys, true); c0(); };
     };
 
-    const hint = () => { const el = document.getElementById('fitHint'); if (el) el.textContent = st.reshape ? 'Reshape: drag on the garment to pull its shape · drag the background to turn · scroll to zoom' : 'Click a garment to edit it · drag the pink handles to change it · drag elsewhere to turn · scroll to zoom'; };
+    const hint = () => { const el = document.getElementById('fitHint'); if (el) el.textContent = st.distress ? 'Distress: paint on the garment · click to stamp · drag the background to turn · scroll to zoom' : st.reshape ? 'Reshape: drag on the garment to pull its shape · drag the background to turn · scroll to zoom' : 'Click a garment to edit it · drag the pink handles to change it · drag elsewhere to turn · scroll to zoom'; };
     const status = (t) => { const s = document.getElementById('fitStatus'); if (s) { s.textContent = t; s.hidden = !t; } };
 
     function setView(v) {
@@ -1174,6 +1257,11 @@
         if (t.dataset.eact != null) { if (commit) { st.active = t.value; S.sel = [t.value]; refreshSide(); placeHandles(); flash(t.value); } return; }
         if (g && t.dataset.epom != null) { if (commit && setPom(g, +t.dataset.epom, Templates.fromUnits(+t.value, u()))) designChanged(); return; }
         if (g && t.dataset.esize != null) { if (commit) { g.garment.size = t.value; App.regenGarment(g); designChanged(); } return; }
+        if (t.dataset.ewr != null) { S.wearOpt.sizes[S.wearOpt.kind] = +t.value; const o = t.parentElement.querySelector('output'); if (o) o.textContent = Templates.fmt(+t.value, u()); return; }
+        if (t.dataset.ews != null) { S.wearOpt.s = +t.value; return; }
+        if (t.dataset.ewsym != null) { S.wearOpt.sym = t.checked; return; }
+        if (t.dataset.ewk != null) { if (commit) { S.wearOpt.kind = t.value; refreshSide(); } return; }
+        if (g && t.dataset.ewash != null) { App.setWash(g, t.dataset.ewash, +t.value); if (commit) { App.commit(); retexture(g); } return; }
         if (t.dataset.ersr != null) { S.reshape.r = +t.value; const o = t.parentElement.querySelector('output'); if (o) o.textContent = Templates.fmt(+t.value, u()); return; }
         if (t.dataset.ersym != null) { S.reshape.sym = t.checked; return; }
         if (g && t.dataset.emat != null) { if (commit) { setMaterial(g, t.value); designChanged(); } return; }
@@ -1198,7 +1286,9 @@
           return;
         }
         if (g && b.dataset.ereset != null) { g.garment.adj = {}; App.regenGarment(g); return designChanged(); }
-        if (b.dataset.ersh != null) { st.reshape = !st.reshape; refreshSide(); hint(); return; }
+        if (b.dataset.ersh != null) { st.reshape = !st.reshape; if (st.reshape) st.distress = false; refreshSide(); hint(); return; }
+        if (b.dataset.edis != null) { st.distress = !st.distress; if (st.distress) st.reshape = false; refreshSide(); hint(); return; }
+        if (g && b.dataset.eunwear != null) { const holes = (g.garment.wear || []).some((w) => w.kind === 'holering'); if (App.clearWear(g)) { if (holes) designChanged(); else { App.commit(); refreshSide(); retexture(g); } } return; }
         if (g && b.dataset.eunwarp != null) { if (App.clearReshape(g)) designChanged(); return; }
         if (g && b.dataset.ecuts != null) { if (App.clearCuts(g)) designChanged(); return; }
         if (b.dataset.eundo != null) return historyMove(-1);

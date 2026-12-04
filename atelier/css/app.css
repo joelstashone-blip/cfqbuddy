@@ -353,3 +353,6 @@ details.bm summary { cursor: pointer; color: #c9c9d2; font-size: 12.5px; padding
 .ffd .row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
 .ffd .row label { margin: 0; }
 .ffinfo { margin-top: 6px; }
+label.wash { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+label.wash span { width: 92px; color: var(--muted); }
+label.wash input { flex: 1; min-width: 0; }

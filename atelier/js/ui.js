@@ -15,6 +15,7 @@
   const ICONS = {
     select: ic('<path d="M5 3l10 6.5-4.4 1.1L8.4 15z" fill="currentColor"/>'),
     direct: ic('<path d="M5 3l10 6.5-4.4 1.1L8.4 15z"/>'),
+    distress: ic('<path d="M4 16c3-1 4-4 6-6s5-3 6-6"/><path d="M6 6l1.2 1.2M10 4.5l.4 1.6M13.5 13l1.6.4M12 16.5l1.2-1.2" stroke-width="1.2"/><circle cx="10" cy="10" r="1.2" fill="currentColor"/>'),
     scissors: ic('<circle cx="5.5" cy="14.5" r="2.3"/><circle cx="14.5" cy="14.5" r="2.3"/><path d="M7.2 12.8L15 3M12.8 12.8L5 3"/>'),
     reshape: ic('<circle cx="8" cy="8" r="5" stroke-dasharray="2 1.6"/><path d="M8 8l7.5 7.5M12.5 15.5h3v-3"/>'),
     pen: ic('<path d="M10 2.5l5 8-5 7-5-7z"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><path d="M10 2.5v6.2"/>'),
@@ -67,6 +68,7 @@
     ['direct', 'Direct selection (edit points)', 'A'],
     ['reshape', 'Reshape garment — drag to pull its shape', 'W'],
     ['scissors', 'Cut away — draw around the part of a garment to remove', 'C'],
+    ['distress', 'Distress — fade, sand, bleach, rip and fray garments', 'D'],
     ['pen', 'Pen', 'P'],
     ['brush', 'Brush', 'B'],
     ['rect', 'Rectangle', 'R'],
@@ -82,6 +84,7 @@
   const HINTS = {
     select: 'Click to select · Shift-click to add · Alt-drag duplicates · drag corners to scale (Shift keeps proportions) · round handle rotates',
     direct: 'Drag points and handles · double-click a point to switch smooth/corner · double-click the outline to add a point · Alt-click a point to delete it',
+    distress: 'Paint on a garment to fade, sand, bleach or dirty it · click to stamp whiskers, a rip or a hole (drag to stamp several) · drag along a hem to fray it · whole-garment washes are in the panel',
     scissors: 'Draw around the part of a garment to cut it away: a neckline, a cut-out, a crop, one shoulder, a slit · or select a garment and a shape and use Cut shape out of garment',
     reshape: 'Drag on a garment to pull its shape: out to widen or flare, in to nip, down to lengthen · [ and ] change the brush · the change follows the garment into every size',
     pen: 'Click for corners · drag for curves · click the first point to close · Enter to finish · Esc cancels',
@@ -264,6 +267,13 @@
       units: () => { S.doc.units = S.doc.units === 'in' ? 'cm' : 'in'; App.commit(); buildOptions(); },
       makeGarment: () => Freeform.dialog(),
       scissorsTool: () => UI.setTool('scissors'),
+      distressTool: () => UI.setTool('distress'),
+      clearWear: () => {
+        const gs = [...new Set(App.selObjs().map((o) => App.garmentOf(o.id)).filter(Boolean))];
+        let n = 0;
+        for (const g of gs) if (App.clearWear(g)) n++;
+        if (n) { App.commit(); UI.toast('Distressing removed.'); }
+      },
       clearCuts: () => {
         const gs = [...new Set(App.selObjs().map((o) => App.garmentOf(o.id)).filter(Boolean))];
         let n = 0;
@@ -450,6 +460,12 @@
       h += `<label class="chk" title="Mirror every pull across the centre front, so both sides stay the same"><input type="checkbox" data-rs="sym" ${S.reshape.sym ? 'checked' : ''}> Mirror both sides</label>`;
       const g = App.selObjs().map((o) => App.garmentOf(o.id)).find(Boolean);
       if (g && g.garment.warp && g.garment.warp.length) h += `<button class="mini" data-cmd="clearReshape">Clear reshaping</button>`;
+    } else if (t === 'distress') {
+      const o = S.wearOpt;
+      h += `<div class="seg">${Distress.KINDS.map(([k, n, , tip]) => `<button data-wk="${k}" class="${o.kind === k ? 'on' : ''}" title="${esc(tip)}">${n}</button>`).join('')}</div>`;
+      h += `<label>Size <input type="range" min="0.5" max="20" step="0.5" value="${App.wearSize(o.kind)}" data-wo="size"><output>${Templates.fmt(App.wearSize(o.kind), S.doc.units)}</output></label>`;
+      h += `<label>Strength <input type="range" min="0.1" max="1" step="0.05" value="${o.s}" data-wo="s"></label>`;
+      h += `<label class="chk" title="Repeat on the other side"><input type="checkbox" data-wo="sym" ${o.sym ? 'checked' : ''}> Mirror</label>`;
     } else if (t === 'scissors') {
       h += `<label class="chk" title="Mirror every cut across the centre front"><input type="checkbox" data-cs="sym" ${S.cutOpt.sym ? 'checked' : ''}> Mirror both sides</label>`;
       const g = App.selObjs().map((o) => App.garmentOf(o.id)).find(Boolean);
@@ -484,6 +500,7 @@
         buildOptions();
       }
       if (b.dataset.cmd) UI.cmd(b.dataset.cmd);
+      if (b.dataset.wk) { S.wearOpt.kind = b.dataset.wk; buildOptions(); App.renderOverlay(); }
       if (b.dataset.units) { S.doc.units = b.dataset.units; App.commit(); buildOptions(); }
     });
     ob.addEventListener('input', (e) => {
@@ -494,6 +511,12 @@
         if (out) out.textContent = el.value;
       }
       if (el.dataset.cs) S.cutOpt[el.dataset.cs] = el.checked;
+      if (el.dataset.wo) {
+        const k = el.dataset.wo;
+        if (k === 'sym') S.wearOpt.sym = el.checked;
+        else if (k === 's') S.wearOpt.s = +el.value;
+        else { S.wearOpt.sizes[S.wearOpt.kind] = +el.value; const out = el.parentElement.querySelector('output'); if (out) out.textContent = Templates.fmt(+el.value, S.doc.units); App.renderOverlay(); }
+      }
       if (el.dataset.rs) {
         S.reshape[el.dataset.rs] = el.type === 'checkbox' ? el.checked : +el.value;
         const out = el.parentElement.querySelector('output');
@@ -553,6 +576,15 @@
       <p class="muted realsize">Real size: ${Templates.fmt(b.w * G.cm, u)} wide × ${Templates.fmt(b.h * G.cm, u)} long</p>
       <div class="row wrap"><label class="chk"><input type="checkbox" data-showdims ${S.showDims ? 'checked' : ''}> Show on canvas</label>
         <button class="mini accent" data-action="g3d">View in 3D</button><button class="mini" data-action="gReset" title="Back to the standard ${esc(G.size)} measurements">Reset</button><button class="mini" data-action="gChart">Size chart</button>${G.cuts && G.cuts.length ? `<button class="mini" data-cmd="clearCuts" title="Put back everything that was cut away">Remove cut-outs (${G.cuts.length})</button>` : `<button class="mini" data-cmd="scissorsTool" title="Cut parts of the garment away (C)">Cut away</button>`}${G.warp && G.warp.length ? `<button class="mini" data-action="gUnwarp" title="Remove the free-form reshaping, keep the measurements">Clear reshaping</button>` : `<button class="mini" data-action="gWarp" title="Pull the garment's shape by hand (W)">Reshape</button>`}</div>`
+    ) + washSection(g);
+  }
+  function washSection(g) {
+    const W = g.garment.wash || {}, n = (g.garment.wear || []).length;
+    const sl = (k, label) => `<label class="wash"><span>${label}</span><input type="range" min="0" max="1" step="0.05" data-gwash="${k}" value="${W[k] || 0}"></label>`;
+    return propsSection(
+      'Wash & wear',
+      `${sl('fade', 'Faded')}${sl('acid', 'Acid wash')}${sl('grime', 'Vintage grime')}
+      <div class="row wrap"><button class="mini" data-cmd="distressTool" title="Paint fading, sanding, bleach, whiskers, rips, holes and fraying (D)">Distress…</button>${n || g.garment.wash ? `<button class="mini" data-cmd="clearWear">Remove distressing${n ? ` (${n})` : ''}</button>` : ''}</div>`
     );
   }
 
@@ -744,6 +776,13 @@
       }
       if (t.hasAttribute('data-showdims')) {
         if (commit) { S.showDims = t.checked; App.render(); UI.refresh(); }
+        return;
+      }
+      if (t.dataset.gwash) {
+        const g = sel[0] && App.garmentOf(sel[0].id);
+        if (!g) return;
+        App.setWash(g, t.dataset.gwash, +t.value);
+        if (commit) App.commit(); else App.render();
         return;
       }
       if (t.dataset.gsize || t.hasAttribute('data-gsize')) {
@@ -1606,6 +1645,11 @@
         const s = e.shiftKey ? 10 : 1;
         return App.nudge(k === 'ArrowLeft' ? -s : k === 'ArrowRight' ? s : 0, k === 'ArrowUp' ? -s : k === 'ArrowDown' ? s : 0);
       }
+      if (S.tool === 'distress' && (k === '[' || k === ']')) {
+        S.wearOpt.sizes[S.wearOpt.kind] = A.clamp(+(App.wearSize(S.wearOpt.kind) * (k === ']' ? 1.2 : 0.83)).toFixed(1), 0.5, 20);
+        App.renderOverlay();
+        return buildOptions();
+      }
       if (S.tool === 'reshape' && (k === '[' || k === ']')) {
         S.reshape.r = A.clamp(+(S.reshape.r * (k === ']' ? 1.2 : 0.83)).toFixed(1), 2, 30);
         App.renderOverlay();
@@ -1619,7 +1663,7 @@
       if (e.shiftKey && lower === 'h') return UI.cmd('flipH');
       if (e.shiftKey && lower === 'v') return UI.cmd('flipV');
       if (k === '?') return shortcutsDialog();
-      const toolKeys = { u: 'ruler', v: 'select', a: 'direct', w: 'reshape', c: 'scissors', p: 'pen', b: 'brush', r: 'rect', e: 'ellipse', l: 'line', t: 'text', k: 'bucket', i: 'eyedropper', h: 'hand', z: 'zoom' };
+      const toolKeys = { u: 'ruler', v: 'select', a: 'direct', w: 'reshape', c: 'scissors', d: 'distress', p: 'pen', b: 'brush', r: 'rect', e: 'ellipse', l: 'line', t: 'text', k: 'bucket', i: 'eyedropper', h: 'hand', z: 'zoom' };
       if (toolKeys[lower] && !e.altKey) return UI.setTool(toolKeys[lower]);
       if (lower === 'm') return UI.cmd('symmetry');
       if (lower === 'x') {

@@ -598,6 +598,9 @@
       if (shape.extras) for (const x of shape.extras) r.kids.push(T.denorm(A.clone(x), F0));
       const Fm = T.frame(r.kids);
       if (shape.warp && shape.warp.length) T.warpKids(r.kids, shape.warp);
+      const wsh = shape.wash;
+      if (wsh && (wsh.fade > 0 || wsh.acid > 0 || wsh.grime > 0)) r.kids.push(T.washKid(r.kids, wsh));
+      if (shape.wear && shape.wear.length) r.kids.push(...T.wearKids(shape.wear, shape.warp || [], Fm));
       if (shape.cuts && shape.cuts.length) r.kids.push(...T.cutKids(shape.cuts, shape.warp || [], Fm));
     }
     return { kids: r.kids, meta: { tpl: tpl.id, fit, size, adj: { ...adj }, n: r.H.p.length, idx: r.H.i, poms: r.poms, params: p } };
@@ -690,6 +693,29 @@
       if (c.sym) out.push(mk(pts.map((q) => ({ x: -q.x, y: q.y })).reverse()));
     }
     return out;
+  };
+  /* distressing: strokes and stamps in frame units → "wear" pieces (see Distress). The first n nodes are
+     the stroke, the last marks one brush radius, so the piece scales and moves like any other. */
+  const wearPiece = (name, pts, rcm, wear) =>
+    A.newObj('path', { name, role: 'wear', closed: false, nodes: [...pts, { x: pts[0].x + rcm, y: pts[0].y }], fill: { type: 'none' }, stroke: { color: 'none', width: 0, dash: 'solid' }, wear: { ...wear, n: pts.length } });
+  T.wearKids = (items, warp, F) => {
+    const out = [];
+    for (const it of items) {
+      const later = warp.slice(it.after || 0).map((w) => T.placePull(w, F));
+      const pts = it.pts.map(([u, v]) => {
+        let q = unF(F, u, v);
+        for (const op of later) { const d = T.pullAt(op, q.x, q.y); q = { x: q.x + d.x, y: q.y + d.y }; }
+        return q;
+      });
+      const name = it.kind[0].toUpperCase() + it.kind.slice(1);
+      out.push(wearPiece(name, pts, it.r, { kind: it.kind, s: it.s, seed: it.seed }));
+      if (it.sym) out.push(wearPiece(name, pts.map((q) => ({ x: -q.x, y: q.y })), it.r, { kind: it.kind, s: it.s, seed: (it.seed || 1) + 11 }));
+    }
+    return out;
+  };
+  T.washKid = (kids, wash) => {
+    const bd = kids.find((c) => c.role === 'body'), b = T.bounds([bd]);
+    return wearPiece('Wash', [{ x: b.x - 2, y: b.y - 2 }, { x: b.x + b.w + 2, y: b.y + b.h + 2 }], 1, { kind: 'wash', fade: wash.fade || 0, acid: wash.acid || 0, grime: wash.grime || 0, seed: wash.seed || 7 });
   };
   T.placePull = (op, F) => ({ cx: op.u * F.hx, cy: F.y0 + op.v * F.h, dx: op.dx, dy: op.dy, r: op.r, sym: op.sym });
   T.warpKids = (kids, warp) => {

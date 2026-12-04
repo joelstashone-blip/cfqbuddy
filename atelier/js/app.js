@@ -20,6 +20,7 @@
     symmetry: false,
     reshape: { r: 8, sym: true }, // garment reshape brush: radius (cm), mirrored
     cutOpt: { sym: true }, // cut-away tool: mirror the cut to both sides
+    wearOpt: { kind: 'fade', s: 0.7, sym: false, sizes: {} }, // distress tool: effect, strength, mirror, brush size per effect (cm)
     showDims: true,
     lib: { fit: 'women', size: 'M', q: '' },
     ruler: null,
@@ -228,6 +229,7 @@
       if (!opt.exp) s2 += `<path ${oid}d="${d}" fill="none" stroke="transparent" stroke-width="${10 / S.zoom}"/>`;
       return s2 + '</g>';
     }
+    if (o.role === 'wear' && o.wear && window.Distress) return Distress.svg(o, defs, pre, M);
     switch (o.type) {
       case 'path': {
         const d = A.nodesToD(o.nodes, o.closed);
@@ -255,16 +257,20 @@
       }
       case 'group': {
         const cuts = o.children.filter((c) => c.role === 'cut' && c.visible !== false);
-        if (!cuts.length) return `<g ${common}>${o.children.map((c) => objSVG(c, defs, opt)).join('')}</g>`;
+        const wears = o.children.filter((c) => c.role === 'wear' && c.visible !== false);
+        if (!cuts.length && !wears.length) return `<g ${common}>${o.children.map((c) => objSVG(c, defs, opt)).join('')}</g>`;
         // a garment with cut-outs: everything is masked where it is cut away, and the new edge is
         // drawn only where it runs across the cloth
         const mid = `${pre}cut-${o.id}`, cid = `${pre}cutc-${o.id}`, B = 1e5;
         defs.list.push(`<mask id="${mid}" maskUnits="userSpaceOnUse" x="${-B}" y="${-B}" width="${2 * B}" height="${2 * B}"><rect x="${-B}" y="${-B}" width="${2 * B}" height="${2 * B}" fill="#fff"/>${cuts.map((c) => `<path transform="${M.str(c.m)}" d="${A.nodesToD(c.nodes, true)}" fill="#000"/>`).join('')}</mask>`);
         const bd = o.children.find((c) => c.role === 'body');
         defs.list.push(`<clipPath id="${cid}">${bd ? `<path transform="${M.str(bd.m)}" d="${A.nodesToD(bd.nodes, true)}"/>` : ''}</clipPath>`);
-        const rest = o.children.filter((c) => c.role !== 'cut').map((c) => objSVG(c, defs, opt)).join('');
+        const rest = o.children.filter((c) => c.role !== 'cut' && c.role !== 'wear').map((c) => objSVG(c, defs, opt)).join('');
         const edges = cuts.map((c) => objSVG(c, defs, opt)).join('');
-        return `<g ${common}><g mask="url(#${mid})">${rest}</g><g clip-path="url(#${cid})" mask="url(#${mid})">${edges}</g></g>`;
+        // distressing sits on the cloth, so it is clipped to the garment and cut where the garment is cut
+        const wear = wears.map((c) => objSVG(c, defs, opt)).join('');
+        const mk = cuts.length ? ` mask="url(#${mid})"` : '';
+        return `<g ${common}><g${mk}>${rest}</g>${wear ? `<g clip-path="url(#${cid})"${mk}>${wear}</g>` : ''}${edges ? `<g clip-path="url(#${cid})"${mk}>${edges}</g>` : ''}</g>`;
       }
     }
     return '';
@@ -430,6 +436,11 @@
     if (d && d.kind === 'lasso' && d.pts.length > 1) {
       const pts = d.pts.map(toScreen);
       h += `<path class="ov-lasso" d="M${pts.map((q) => `${q.x} ${q.y}`).join('L')}Z"/>`;
+    }
+    if (S.tool === 'distress' && S.rsCursor) {
+      const c = toScreen(S.rsCursor), ppc = page().pxPerCm || 6;
+      h += `<circle class="ov-brush" cx="${c.x}" cy="${c.y}" r="${App.wearSize(S.wearOpt.kind) * ppc * S.zoom}"/>`;
+      if (d && d.kind === 'wear' && d.pts.length > 1) { const q = d.pts.map(toScreen); h += `<polyline class="ov-ruler" points="${q.map((v) => `${v.x},${v.y}`).join(' ')}"/>`; }
     }
     if (S.tool === 'reshape' && S.rsCursor) {
       const c = toScreen(S.rsCursor), ppc = page().pxPerCm || 6;
@@ -618,6 +629,12 @@
       const id = hit(e, true), g = id && App.garmentOf(id);
       if (!g || isLocked(g.id)) { UI.toast('Drag on a garment to reshape it.'); return; }
       S.drag = { kind: 'reshape', g, f0: App.flatOf(g, p), p0: p, p, w0: g.garment.warp ? A.clone(g.garment.warp) : null, moved: false };
+      return;
+    }
+    if (tool === 'distress') {
+      const id = hit(e, true), g = id && App.garmentOf(id);
+      if (!g || isLocked(g.id)) { UI.toast('Paint on a garment to distress it.'); return; }
+      S.drag = { kind: 'wear', g, pts: [p] };
       return;
     }
     if (tool === 'scissors') {
@@ -815,7 +832,7 @@
     const p = toPage(e);
     const d = S.drag;
     if (!d) {
-      if (S.tool === 'reshape') { S.rsCursor = p; renderOverlay(); return; }
+      if (S.tool === 'reshape' || S.tool === 'distress') { S.rsCursor = p; renderOverlay(); return; }
       if (S.pen) {
         S.pen.hover = snapP(p);
         renderOverlay();
@@ -828,6 +845,13 @@
           renderOverlay();
         }
       }
+      return;
+    }
+    if (d.kind === 'wear') {
+      S.rsCursor = p;
+      const l = d.pts[d.pts.length - 1];
+      if (Math.hypot(p.x - l.x, p.y - l.y) * S.zoom > 3) d.pts.push(p);
+      renderOverlay();
       return;
     }
     if (d.kind === 'lasso') {
@@ -1022,6 +1046,10 @@
     if (d.kind === 'lasso') {
       renderOverlay();
       return finishLasso(d.pts);
+    }
+    if (d.kind === 'wear') {
+      renderOverlay();
+      return finishWear(d);
     }
     if (d.kind === 'node') {
       if (d.moved) App.commit();
@@ -1560,6 +1588,65 @@
     App.commit();
     UI.toast(`Cut away${S.cutOpt.sym ? ' on both sides' : ''}. ⌘Z undoes it; Remove cut-outs brings the whole garment back.`);
   }
+  /* ---------- distressing ---------- */
+  const flatNorm = (g, flatPts) => {
+    const Fm = App.flatFrame(g), r4 = (v) => Math.round(v * 1e4) / 1e4;
+    return flatPts.map((q) => [r4(q.x / Fm.hx), r4((q.y - Fm.y0) / Fm.h)]);
+  };
+  /* add an effect: flat points (cm), brush radius (cm), strength 0..1 */
+  App.addWear = (g, kind, flatPts, rcm, s, sym) => {
+    if (!flatPts.length) return false;
+    const G = g.garment;
+    G.wear = [...(G.wear || []), { kind, pts: flatNorm(g, flatPts), r: Math.round(rcm * 100) / 100, s: Math.round(s * 100) / 100, seed: 1 + Math.floor(Math.random() * 9999), after: (G.warp || []).length, sym: !!sym }];
+    App.regenGarment(g);
+    return true;
+  };
+  /* a real hole: cut through the cloth, with frayed threads round it */
+  App.makeHole = (g, flatC, rcm, s, sym) => {
+    const poly = Distress.holePolygon(flatC, rcm, 1 + Math.floor(Math.random() * 9999));
+    const G = g.garment, norm = flatNorm(g, poly);
+    G.cuts = [...(G.cuts || []), { pts: norm, after: (G.warp || []).length, sym: !!sym }];
+    G.wear = [...(G.wear || []), { kind: 'holering', pts: norm, r: Math.round(rcm * 100) / 100, s, seed: 1 + Math.floor(Math.random() * 9999), after: (G.warp || []).length, sym: !!sym }];
+    App.regenGarment(g);
+    return true;
+  };
+  App.setWash = (g, key, v) => {
+    const G = g.garment;
+    G.wash = { fade: 0, acid: 0, grime: 0, seed: 1 + Math.floor(Math.random() * 999), ...(G.wash || {}), [key]: v };
+    if (!(G.wash.fade > 0 || G.wash.acid > 0 || G.wash.grime > 0)) delete G.wash;
+    App.regenGarment(g);
+  };
+  App.clearWear = (g) => {
+    const G = g.garment;
+    if (!(G.wear && G.wear.length) && !G.wash) return false;
+    // holes are cuts too: take those away with their frayed edges
+    if (G.wear && G.cuts) { const holes = new Set(G.wear.filter((w) => w.kind === 'holering').map((w) => JSON.stringify(w.pts))); G.cuts = G.cuts.filter((c) => !holes.has(JSON.stringify(c.pts))); if (!G.cuts.length) delete G.cuts; }
+    delete G.wear; delete G.wash;
+    App.regenGarment(g);
+    return true;
+  };
+  App.wearSize = (k) => S.wearOpt.sizes[k] || (Distress.KINDS.find((x) => x[0] === k) || [0, 0, 5])[2];
+  function finishWear(d) {
+    App.wearStroke(d.g, d.pts.map((p) => App.flatOf(d.g, p)));
+    S.sel = [d.g.id];
+    App.commit();
+  }
+  /* apply the distress tool's current effect along flat points (cm); returns 'hole' if cloth was cut */
+  App.wearStroke = (g, flat) => {
+    const o = S.wearOpt, k = o.kind, rcm = App.wearSize(k);
+    let len = 0;
+    for (let i = 1; i < flat.length; i++) len += Math.hypot(flat[i].x - flat[i - 1].x, flat[i].y - flat[i - 1].y);
+    let pts = flat;
+    if (Distress.STAMP.has(k)) {
+      // a click stamps once; a drag stamps along the way
+      pts = [flat[0]];
+      let acc = 0;
+      for (let i = 1; i < flat.length; i++) { acc += Math.hypot(flat[i].x - flat[i - 1].x, flat[i].y - flat[i - 1].y); if (acc > rcm * 2.2) { pts.push(flat[i]); acc = 0; } }
+    } else if (len < rcm * 0.3) pts = [flat[0]];
+    if (k === 'hole') { pts.forEach((c) => App.makeHole(g, c, rcm, o.s, o.sym)); return 'hole'; }
+    App.addWear(g, k, pts, rcm, o.s, o.sym);
+    return 'paint';
+  };
   App.clearCuts = (g) => {
     if (!g.garment.cuts || !g.garment.cuts.length) return false;
     delete g.garment.cuts;
