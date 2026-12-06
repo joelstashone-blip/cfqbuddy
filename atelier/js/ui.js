@@ -1792,6 +1792,9 @@
     bindBottom();
     bindPages();
     bindKeys();
+    $('#zoomctl').addEventListener('click', (e) => { const b = e.target.closest('[data-cmd]'); if (b) UI.cmd(b.dataset.cmd); });
+    // keep pointer events on the zoom buttons from starting a drawing on the page underneath
+    $('#zoomctl').addEventListener('pointerdown', (e) => e.stopPropagation());
     bindDrop();
     $('#toolbar').addEventListener('click', (e) => {
       const b = e.target.closest('button');

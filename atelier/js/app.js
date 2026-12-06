@@ -306,6 +306,8 @@
   App.render = () => {
     const pg = page();
     vp.setAttribute('transform', `translate(${S.panX} ${S.panY}) scale(${S.zoom})`);
+    const zp = document.getElementById('zoomPct');
+    if (zp) zp.textContent = Math.round(S.zoom * 100) + '%';
     pageBg.setAttribute('width', pg.width);
     pageBg.setAttribute('height', pg.height);
     pageBg.setAttribute('fill', pg.background);

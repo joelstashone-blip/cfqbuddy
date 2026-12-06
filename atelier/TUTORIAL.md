@@ -47,6 +47,7 @@ You need macOS 12 Monterey or newer, on an Apple silicon or Intel Mac, and an in
 | **Options bar** | Under the top bar | Settings for the tool you're using, a hint about how to use it, and **Measurements**, **cm / in**, **Grid**, **Snap** and **Symmetry**. |
 | **Toolbar** | Left edge | The drawing and editing tools. Hover over a tool to see its name and shortcut key. At the bottom are the fill and stroke colour squares. |
 | **Canvas** | Middle | Your page, the sheet you design on. Scroll to move around; pinch or ⌘-scroll to zoom. |
+| **Zoom buttons** | Bottom right of the canvas | **−** zooms out, **+** zooms in, the **%** shows the zoom (click it for actual size, 100%), and **Fit** fits the whole page in the window. |
 | **Pages bar** | Under the canvas | One tab per page in the collection. **+** adds a page. |
 | **Properties** | Right, top | Settings for whatever is selected, or for the page when nothing is. |
 | **Bottom panel** | Right, bottom | Four tabs: **Layers**, **Swatches**, **Fabrics** and **Library**. |
@@ -239,7 +240,7 @@ Open it with **⇧⌘F**, **View in 3D** on a selected garment, or **3D view** i
 
 **Moving around:**
 - drag the background to turn;
-- scroll or pinch to zoom;
+- scroll or pinch to zoom, or use the **−**, **+** and **Fit** buttons at the bottom right (**Fit** frames the garments again);
 - click a garment to pick it for editing.
 
 The **side panel**, from top to bottom:

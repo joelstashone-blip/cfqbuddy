@@ -567,7 +567,7 @@
     if (!window.THREE) return UI.toast('3D is not available in this window.');
     // ⇧⌘F can arrive twice for one press (the Mac menu and the page both hear it): count it once
     const now = Date.now();
-    if (now - (Fit._last || 0) < 350) return;
+    if (now - (Fit._last || 0) < 150) return;
     Fit._last = now;
     // the 3D view is built once and kept: switching between 2D and 3D picks up where it was left
     if (Fit._sess) {
@@ -1047,13 +1047,24 @@
         <p class="muted" id="fitLegend" hidden><span class="fm loose"></span> loose <span class="fm ok"></span> relaxed <span class="fm snug"></span> snug <span class="fm tight"></span> tight</p></section>
       <section><h5>Use it</h5><div class="row wrap"><button class="mini accent" data-act="redrape">Drape again</button><button class="mini" data-act="snap">Add image to page</button><button class="mini" data-act="png">Download image</button></div></section>`;
 
-    const body = `<div class="fit3d-wrap"><aside class="fit-side" id="fitSide">${side()}</aside><div class="fit-stage"><div id="fitCanvas"></div><button class="pill fit-back" data-back2d title="Back to the flat drawing (⇧⌘F). The 3D view stays as it is for next time.">← 2D</button><div class="fit-status" id="fitStatus">Building…</div><div class="fit-tip" id="fitTip" hidden></div><p class="fit-hint" id="fitHint">Click a garment to edit it · drag the pink handles to change it · drag elsewhere to turn · scroll to zoom</p></div></div>`;
+    const body = `<div class="fit3d-wrap"><aside class="fit-side" id="fitSide">${side()}</aside><div class="fit-stage"><div id="fitCanvas"></div><button class="pill fit-back" data-back2d title="Back to the flat drawing (⇧⌘F). The 3D view stays as it is for next time.">← 2D</button><div class="zoomctl fit-zoom" role="group" aria-label="Zoom"><button data-z3="out" title="Zoom out (or scroll)" aria-label="Zoom out">−</button><button data-z3="in" title="Zoom in (or scroll)" aria-label="Zoom in">+</button><button data-z3="fit" class="fitbtn" title="Frame the garments again">Fit</button></div><div class="fit-status" id="fitStatus">Building…</div><div class="fit-tip" id="fitTip" hidden></div><p class="fit-hint" id="fitHint">Click a garment to edit it · drag the pink handles to change it · drag elsewhere to turn · scroll to zoom</p></div></div>`;
 
     UI._onModal = (w) => {
       UI._onModal = null;
       const host = $('#fitCanvas', w);
       st.w = w;
       $('[data-back2d]', w).addEventListener('click', () => w._close(null));
+      // zoom buttons: move the camera nearer or further, keeping what it looks at
+      $('.fit-zoom', w).addEventListener('click', (e) => {
+        const z = e.target.closest('[data-z3]');
+        if (!z || !renderer) return;
+        if (z.dataset.z3 === 'fit') return setView(st.view || 'three');
+        const k = z.dataset.z3 === 'in' ? 0.8 : 1.25;
+        const off = camera.position.clone().sub(controls.target);
+        const d = A.clamp(off.length() * k, controls.minDistance, controls.maxDistance);
+        camera.position.copy(controls.target).add(off.setLength(d));
+        controls.update();
+      });
       try {
         renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
       } catch (e) {
@@ -1120,7 +1131,7 @@
       const keys = (e) => {
         if (!(e.metaKey || e.ctrlKey)) return;
         // ⇧⌘F goes back to 2D, as it came
-        if (e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); if (Date.now() - (Fit._last || 0) < 350) return; Fit._last = Date.now(); return w._close(null); }
+        if (e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); if (Date.now() - (Fit._last || 0) < 150) return; Fit._last = Date.now(); return w._close(null); }
         if (e.key.toLowerCase() !== 'z' || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
         e.preventDefault(); e.stopPropagation();
         historyMove(e.shiftKey ? 1 : -1);

@@ -368,3 +368,11 @@ iframe.tutorial { width: 100%; height: min(78vh, 900px); border: 0; display: blo
 .strow span em { color: var(--muted, #999); font-style: normal; }
 .strow select { min-width: 0; width: 100%; }
 .strow input[type=color] { width: 30px; height: 24px; padding: 0; }
+
+/* zoom buttons (page and 3D view) */
+.zoomctl { position: absolute; right: 12px; bottom: 46px; z-index: 3; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 99px; background: rgba(20,20,23,.85); backdrop-filter: blur(8px); box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+.zoomctl button { min-width: 30px; height: 28px; padding: 0 8px; border: 0; border-radius: 99px; background: transparent; color: #f2f2f2; font-size: 16px; line-height: 1; cursor: pointer; }
+.zoomctl button:hover { background: rgba(255,255,255,.14); }
+.zoomctl #zoomPct { font-size: 12px; min-width: 52px; font-variant-numeric: tabular-nums; }
+.zoomctl .fitbtn { font-size: 12px; }
+.fit-zoom { bottom: 40px; }
