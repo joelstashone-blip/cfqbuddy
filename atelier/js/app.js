@@ -110,6 +110,7 @@
     H.idx = 0;
   };
   App.commit = () => {
+    for (const o of page().objects) if (o.type === 'group' && o.garment && o.garment.back) App.syncBack(o);
     H.stack = H.stack.slice(0, H.idx + 1);
     H.stack.push(snap());
     if (H.stack.length > 200) H.stack.shift();
@@ -259,19 +260,20 @@
         const cuts = o.children.filter((c) => c.role === 'cut' && c.visible !== false);
         // effects painted on the back (in 3D) are not on the front view
         const wears = o.children.filter((c) => c.role === 'wear' && c.visible !== false && !(c.wear && c.wear.side === 'back'));
-        if (!cuts.length && !wears.length) return `<g ${common}>${o.children.map((c) => objSVG(c, defs, opt)).join('')}</g>`;
+        if (!cuts.length && !wears.length) return `<g ${common}>${o.children.filter((c) => !(c.role === 'wear' && c.wear && c.wear.side === 'back')).map((c) => objSVG(c, defs, opt)).join('')}</g>`;
         // a garment with cut-outs: everything is masked where it is cut away, and the new edge is
         // drawn only where it runs across the cloth
         const mid = `${pre}cut-${o.id}`, cid = `${pre}cutc-${o.id}`, B = 1e5;
         defs.list.push(`<mask id="${mid}" maskUnits="userSpaceOnUse" x="${-B}" y="${-B}" width="${2 * B}" height="${2 * B}"><rect x="${-B}" y="${-B}" width="${2 * B}" height="${2 * B}" fill="#fff"/>${cuts.map((c) => `<path transform="${M.str(c.m)}" d="${A.nodesToD(c.nodes, true)}" fill="#000"/>`).join('')}</mask>`);
         const bd = o.children.find((c) => c.role === 'body');
         defs.list.push(`<clipPath id="${cid}">${bd ? `<path transform="${M.str(bd.m)}" d="${A.nodesToD(bd.nodes, true)}"/>` : ''}</clipPath>`);
-        const rest = o.children.filter((c) => c.role !== 'cut' && c.role !== 'wear').map((c) => objSVG(c, defs, opt)).join('');
+        const rest = o.children.filter((c) => c.role !== 'cut' && c.role !== 'wear' && c.role !== 'back').map((c) => objSVG(c, defs, opt)).join('');
+        const backs = o.children.filter((c) => c.role === 'back').map((c) => objSVG(c, defs, opt)).join('');
         const edges = cuts.map((c) => objSVG(c, defs, opt)).join('');
         // distressing sits on the cloth, so it is clipped to the garment and cut where the garment is cut
         const wear = wears.map((c) => objSVG(c, defs, opt)).join('');
         const mk = cuts.length ? ` mask="url(#${mid})"` : '';
-        return `<g ${common}><g${mk}>${rest}</g>${wear ? `<g clip-path="url(#${cid})"${mk}>${wear}</g>` : ''}${edges ? `<g clip-path="url(#${cid})"${mk}>${edges}</g>` : ''}</g>`;
+        return `<g ${common}><g${mk}>${rest}</g>${wear ? `<g clip-path="url(#${cid})"${mk}>${wear}</g>` : ''}${edges ? `<g clip-path="url(#${cid})"${mk}>${edges}</g>` : ''}${backs}</g>`;
       }
     }
     return '';
@@ -1480,8 +1482,10 @@
     if (!t) return;
     const pg = page();
     const { kids, meta } = Templates.build(t, fit, size);
-    const b = Templates.bounds(kids);
-    const fitS = t.croquis ? (pg.height * 0.9) / b.h : Math.min((pg.width * 0.72) / b.w, (pg.height * 0.66) / b.h);
+    const b0 = Templates.bounds(kids);
+    // garments are laid out front and back, side by side
+    const b = t.croquis ? b0 : { ...b0, w: b0.w * 2 + BACK_GAP_CM };
+    const fitS = t.croquis ? (pg.height * 0.9) / b.h : Math.min((pg.width * 0.86) / b.w, (pg.height * 0.66) / b.h);
     let s = pg.pxPerCm || fitS;
     let note = '';
     if (pg.pxPerCm && (b.w * s > pg.width * 1.05 || b.h * s > pg.height * 1.02)) {
@@ -1501,8 +1505,9 @@
       S.sel = [];
       UI.toast('Croquis added to scale as a locked guide layer — draw on top. Unlock it in Layers.' + note);
     } else {
-      g.garment = { ...meta, cm: 1 / s };
+      g.garment = { ...meta, cm: 1 / s, back: true };
       g.name = `${t.name} — ${FIT_LABEL[fit]} ${size}`;
+      App.syncBack(g);
       App.add(g);
       if (note) UI.toast(t.name + ' added.' + note);
     }
@@ -1523,9 +1528,30 @@
       for (const f of ['fill', 'stroke', 'opacity', 'blend', 'fx', 'visible', 'locked']) if (o[f] !== undefined) c[f] = A.clone(o[f]);
       c.id = o.id;
     });
-    g.children = r.kids;
+    const oldBack = g.children.find((c) => c.role === 'back');
+    g.children = oldBack ? r.kids.concat(oldBack) : r.kids;
     Object.assign(G, { n: r.meta.n, idx: r.meta.idx, poms: r.meta.poms, params: r.meta.params });
     g.name = `${G.title || t.name} — ${FIT_LABEL[G.fit]} ${G.size}`;
+    App.syncBack(g);
+  };
+  /* the back view: part of the garment, drawn from the front as seen from behind, to its right */
+  const BACK_GAP_CM = 8;
+  App.syncBack = (g) => {
+    const G = g.garment;
+    if (!G || !Templates.get(G.tpl)) return;
+    const i = g.children.findIndex((c) => c.role === 'back');
+    if (!G.back) { if (i >= 0) g.children.splice(i, 1); return; }
+    const front = g.children.filter((c) => c.role !== 'back');
+    const kids = Templates.mirrorObjs(Templates.backKids(front, G));
+    const old = i >= 0 ? g.children[i] : null;
+    // stable ids, so a selection inside the back view survives a redraw
+    kids.forEach((c, k) => (c.id = `${g.id}-b${k}`));
+    const fb = Templates.bounds(front.filter((c) => c.role !== 'wear' && c.visible !== false));
+    const bb = Templates.bounds(kids.filter((c) => c.role !== 'wear'));
+    const bg = old || A.newObj('group', { name: 'Back view', role: 'back', children: [], fill: undefined, stroke: undefined });
+    bg.children = kids;
+    bg.m = M.translate(fb.x + fb.w + BACK_GAP_CM / G.cm - bb.x, 0);
+    if (!old) g.children.push(bg);
   };
   App.garmentOf = (id) => {
     let f = find(id);
@@ -1628,7 +1654,9 @@
   };
   App.wearSize = (k) => S.wearOpt.sizes[k] || (Distress.KINDS.find((x) => x[0] === k) || [0, 0, 5])[2];
   function finishWear(d) {
-    App.wearStroke(d.g, d.pts.map((p) => App.flatOf(d.g, p)));
+    // painted on the back view: it goes on the back of the garment
+    const onBack = App.backAt(d.g, d.pts[0]);
+    App.wearStroke(d.g, d.pts.map((p) => (onBack ? App.flatOfBack(d.g, p) : App.flatOf(d.g, p))), onBack ? 'back' : undefined);
     S.sel = [d.g.id];
     App.commit();
   }
@@ -1668,6 +1696,23 @@
   App.flatOf = (g, p) => {
     const q = M.apply(M.inv(worldOf(g.id)), p);
     return { x: q.x * g.garment.cm, y: q.y * g.garment.cm };
+  };
+  /* the back view is drawn mirrored to the right of the front: page point → flat point (cm) */
+  const backLocal = (g, p) => {
+    const bg = g.children.find((c) => c.role === 'back');
+    if (!bg) return null;
+    const q = M.apply(M.inv(M.mul(worldOf(g.id), bg.m)), p);
+    return { bg, q };
+  };
+  App.backAt = (g, p) => {
+    const r = backLocal(g, p);
+    if (!r) return false;
+    const b = Templates.bounds(r.bg.children.filter((c) => c.role !== 'wear'));
+    return r.q.x >= b.x && r.q.x <= b.x + b.w && r.q.y >= b.y && r.q.y <= b.y + b.h;
+  };
+  App.flatOfBack = (g, p) => {
+    const { q } = backLocal(g, p);
+    return { x: -q.x * g.garment.cm, y: q.y * g.garment.cm };
   };
   App.measure = (g) => Templates.measure(g.children, g.garment, g.garment.cm);
 

@@ -466,7 +466,9 @@
     const W = Math.max(64, Math.round((P.bounds.maxx - P.bounds.minx) * pxPerCm)), H = Math.max(64, Math.round((P.bounds.maxy - P.bounds.miny) * pxPerCm));
     // front: the flat and its front effects; back: the plain body, washes and effects painted on the back
     const back = (c) => c.role === 'wear' && c.wear && c.wear.side === 'back';
-    const kids = front ? g.children.filter((c) => !back(c)) : [P.local.bd, ...g.children.filter((c) => c.role === 'wear' && c.wear && (c.wear.kind === 'wash' || back(c)))];
+    // front: the flat and its front effects; back: the garment's back view (back neck, back pockets,
+    // yoke, effects painted on the back), so front and back are one garment in 3D
+    const kids = front ? g.children.filter((c) => !back(c) && c.role !== 'back') : Templates.backKids(g.children, g.garment).filter((c) => c.role !== 'cut');
     const r = App.objectsSVG(kids.map((k) => (front ? k : { ...k, stroke: { ...(k.stroke || {}), width: (k.stroke || {}).width * 0.6 } })), { exp: true, pre: 'tx' + (front ? 'f' : 'b') });
     const pad = Math.max(bw, bh) * 0.01;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="${bx - pad} ${by - pad} ${bw + pad * 2} ${bh + pad * 2}" preserveAspectRatio="none"><defs>${r.defs}</defs>${r.body}</svg>`;

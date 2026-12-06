@@ -763,6 +763,130 @@
     return objs;
   };
 
+  /* ---------------- the back of a garment ----------------
+     Built from the front flat as it stands (measurements, reshaping, cut-outs, colours): the
+     neckline rises to a back neck, front-only details go, and the usual back details are added.
+     Returned in the front's own coordinates, not mirrored: the 3D view uses it as the back panel,
+     and the page shows it mirrored, as seen from behind. */
+  const FRONT_ONLY = /button|placket|^fly|zip|lapel|collar edge|collar fold|^collar( [rl])?$|hood opening|pocket|flap|welt|pouch|kangaroo|^bib|^cup|^tie|^bow|wrap edge|v band|coin|buckle|aglet|drawcord|eyelet|waistband tab|^snap/i;
+  const NO_CB_SEAM = /brief|bikini|boxer|swim|legging|bikeshort|circle|pleated|kilt|wrapskirt/;
+  T.backKids = (kids, G) => {
+    const k = 1 / G.cm; // group units per cm
+    const tpl = T.get(G.tpl);
+    const names = new Set(kids.map((c) => c.name || ''));
+    const has = (re) => [...names].some((n) => re.test(n));
+    const front = kids.filter((c) => c.role !== 'back');
+    const keep = front.filter((c) => {
+      if (c.role === 'body' || c.role === 'cut') return true;
+      if (c.role === 'wear') return !!c.wear && (c.wear.kind === 'wash' || c.wear.kind === 'holering' || c.wear.side === 'back');
+      return !FRONT_ONLY.test(c.name || '');
+    });
+    const out = T.scaleObjs(A.clone(keep), G.cm); // to cm
+    out.forEach((c) => { if (c.role === 'wear' && c.wear) delete c.wear.side; });
+    const bd = out.find((c) => c.role === 'body');
+    if (!bd) return T.scaleObjs(out, k);
+    const at = (name) => (G.idx && G.idx[name] != null && bd.nodes[G.idx[name]]) || null;
+    const xAt = (y) => {
+      let best = 0;
+      const N = bd.nodes;
+      for (let i = 0; i < N.length; i++) {
+        const a = N[i], b = N[(i + 1) % N.length];
+        if ((a.y - y) * (b.y - y) <= 0 && a.y !== b.y) { const x = a.x + ((y - a.y) / (b.y - a.y)) * (b.x - a.x); if (x > best) best = x; }
+      }
+      return best;
+    };
+    const line = (name, pts, style) => path(name, A.P(pts), false, style, false);
+    const curve = (name, pts, style) => path(name, A.P(pts), false, style, true);
+    const shape = (name, pts, style) => path(name, A.P(pts), true, style, false);
+    const mirrorPair = (name, pts, style, closedShape) => [(closedShape ? shape : line)(name + ' R', pts, style), (closedShape ? shape : line)(name + ' L', mir(pts), style)];
+    const seamStyle = { fill: { type: 'none' }, stroke: { ...A.clone(bd.stroke || sDetail.stroke), width: Math.max(0.8, ((bd.stroke || {}).width || 2) * 0.6) } };
+    // back-only stitching uses the garment's own thread and stitch (from the stitching panel)
+    const st0 = front.find((c) => c.type === 'path' && /stitch/i.test(c.name || '') && c.stroke && c.stroke.color !== 'none');
+    const stitch = st0 ? { fill: { type: 'none' }, stroke: A.clone(st0.stroke) } : A.clone(sStitch);
+    const pocketStyle = { fill: A.clone(bd.fill || sPiece.fill), stroke: { ...A.clone(bd.stroke || sPiece.stroke), width: Math.max(1, ((bd.stroke || {}).width || 2) * 0.7) } };
+    const add = [];
+    const NP = at('NP'), CF = at('CF');
+    let backNeckY = null;
+    if (NP && CF && CF.y > NP.y + 0.5) {
+      // raise the neckline: the back neck sits just below the neck point
+      const D = CF.y - NP.y, Dk = Math.min(D, Math.max(1.5, Math.min(3.5, D * 0.25))), nx = Math.abs(NP.x);
+      backNeckY = NP.y + Dk;
+      // the neck curve is squashed up; bands just below it (neckbands, ribs) move up whole, keeping
+      // their width; further down the shift fades out
+      const sh = D - Dk, B1 = 3.5, B2 = Math.max(6, sh * 1.6);
+      const f = (d) => (d <= 0 ? d : d <= D ? (d * Dk) / D : d <= D + B1 ? d - sh : d <= D + B1 + B2 ? d - sh * (1 - (d - D - B1) / B2) : d);
+      const mapP = (p) => {
+        if (!p) return p;
+        const w = A.clamp((nx * 1.1 - Math.abs(p.x)) / (nx * 0.2), 0, 1);
+        const d = p.y - NP.y;
+        return { ...p, y: p.y + (f(d) - d) * w };
+      };
+      for (const c of out) {
+        if (c.type === 'path') c.nodes = c.nodes.map((n) => ({ ...mapP(n), hi: mapP(n.hi), ho: mapP(n.ho) }));
+        if (c.type === 'ellipse') c.cy = mapP({ x: c.cx, y: c.cy }).y;
+      }
+    }
+    const HE = at('HE') || at('CH');
+    const hemY = HE ? HE.y : Math.max(...bd.nodes.map((n) => n.y));
+    if (tpl && tpl.block === 'top' && NP && backNeckY != null) {
+      const nx = Math.abs(NP.x);
+      // a collar seen from behind: a band standing up round the back neck
+      if (has(/^collar|lapel/i)) {
+        const N = 10, bot = [], top = [];
+        for (let i = 0; i <= N; i++) {
+          const t = i / N, x = -nx * 1.15 + 2 * nx * 1.15 * t, sag = 1 - (2 * t - 1) ** 2;
+          bot.push([x, NP.y + 0.8 + (backNeckY - NP.y + 0.8) * sag]);
+          top.push([x * 0.96, NP.y - 3.2 + 0.6 * sag]);
+        }
+        add.push(shape('Back collar', bot.concat(top.reverse()), pocketStyle));
+      }
+      // shirts and shirt jackets: a back yoke; tailored coats: a centre back seam
+      if (/shirt|blouse|chore|denimjacket/.test(G.tpl) && !/tshirt|sweatshirt|trainingtee/.test(G.tpl) && !has(/lapel/i)) {
+        const y = NP.y + 9, x = xAt(y);
+        if (x > 0) add.push(line('Back yoke', [[-x, y], [x, y]], seamStyle), line('Back yoke stitch', [[-x, y + 0.6], [x, y + 0.6]], stitch));
+        add.push(line('Box pleat R', [[1.5, y], [1.5, y + 6]], seamStyle), line('Box pleat L', [[-1.5, y], [-1.5, y + 6]], seamStyle));
+      } else if (has(/lapel/i) || /trench|overcoat|blazer|parka/.test(G.tpl)) {
+        add.push(line('Centre back seam', [[0, backNeckY], [0, hemY]], seamStyle));
+      }
+    }
+    const WT = at('WT'), CR = at('CR');
+    if (tpl && (tpl.block === 'bottom' || tpl.block === 'skirt') && WT) {
+      const wb = out.find((c) => /^waistband$/i.test(c.name || '') && c.type === 'path');
+      const wbY = wb ? Math.max(...wb.nodes.map((n) => n.y)) : WT.y + 4;
+      const denim = has(/coin pocket/i) || /jean|denim|skinny|flare/.test(G.tpl);
+      if (tpl.block === 'bottom' && CR && !NO_CB_SEAM.test(G.tpl)) add.push(line('Centre back seam', [[0, wbY], [0, CR.y]], seamStyle));
+      if (tpl.block === 'skirt' && !NO_CB_SEAM.test(G.tpl)) {
+        add.push(line('Centre back seam', [[0, wbY], [0, hemY]], seamStyle), line('Centre back zip', [[0, wbY], [0, wbY + 18]], { fill: { type: 'none' }, stroke: { color: INK, width: 1.4, dash: 'dotted' } }));
+      }
+      if (denim) {
+        const yS = wbY + 4, yC = wbY + 7.5, xs = xAt(yS);
+        if (xs > 0) add.push(curve('Back yoke', [[-xs, yS], [0, yC], [xs, yS]], seamStyle), curve('Back yoke stitch', [[-xs, yS + 0.6], [0, yC + 0.6], [xs, yS + 0.6]], stitch));
+        const top = yC + 1.5, cx = Math.max(7, xAt(top + 7) * 0.48), hw = 6.5, h = 14;
+        const pk = [[cx - hw, top], [cx + hw, top], [cx + hw * 0.92, top + h - 2], [cx, top + h], [cx - hw * 0.92, top + h - 2]];
+        add.push(...mirrorPair('Back pocket', pk, pocketStyle, true));
+        add.push(...mirrorPair('Back pocket stitch', [[cx - hw + 0.6, top + 1.2], [cx + hw - 0.6, top + 1.2]], stitch));
+      } else if (tpl.block === 'bottom' && has(/pocket/i) && !/jogger|track|sweat|cargo/.test(G.tpl) && !NO_CB_SEAM.test(G.tpl)) {
+        const y = wbY + 6.5, cx = Math.max(6, xAt(y + 4) * 0.48), hw = 6;
+        add.push(...mirrorPair('Back welt', [[cx - hw, y], [cx + hw, y], [cx + hw, y + 1], [cx - hw, y + 1]], pocketStyle, true));
+        add.push(...mirrorPair('Back welt button', [[cx - 0.6, y + 2.2], [cx + 0.6, y + 2.2]], seamStyle));
+      }
+    }
+    // effects and cut edges stay on top of the new details
+    const tail = out.filter((c) => c.role === 'wear' || c.role === 'cut');
+    const res = out.filter((c) => c.role !== 'wear' && c.role !== 'cut').concat(add, tail);
+    return T.scaleObjs(res, k);
+  };
+  /* the same, mirrored as seen from behind, for the page */
+  T.mirrorObjs = (objs) => {
+    const mx = (p) => p && { ...p, x: -p.x };
+    for (const o of objs) {
+      if (o.type === 'path') o.nodes = o.nodes.map((n) => ({ ...mx(n), hi: mx(n.hi), ho: mx(n.ho) }));
+      if (o.type === 'ellipse') o.cx = -o.cx;
+      if (o.type === 'group') T.mirrorObjs(o.children);
+    }
+    return objs;
+  };
+
   /* unit display */
   T.fmt = (cm, units) => (units === 'in' ? `${(cm / 2.54).toFixed(cm / 2.54 < 10 ? 2 : 1)}″` : `${cm.toFixed(1)} cm`);
   T.toUnits = (cm, units) => (units === 'in' ? +(cm / 2.54).toFixed(2) : +cm.toFixed(1));

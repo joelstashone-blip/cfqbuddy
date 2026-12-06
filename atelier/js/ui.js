@@ -578,8 +578,37 @@
       <div class="poms">${rows || '<p class="muted">Measurements are unavailable because the outline was edited by hand. Press Reset to rebuild it.</p>'}</div>
       <p class="muted realsize">Real size: ${Templates.fmt(b.w * G.cm, u)} wide × ${Templates.fmt(b.h * G.cm, u)} long</p>
       <div class="row wrap"><label class="chk"><input type="checkbox" data-showdims ${S.showDims ? 'checked' : ''}> Show on canvas</label>
+        <label class="chk" title="Draw the back of the garment next to the front. It follows every change to the front, and the 3D view uses it for the garment's back."><input type="checkbox" data-gback ${G.back ? 'checked' : ''}> Back view</label>
         <button class="mini accent" data-action="g3d">View in 3D</button><button class="mini" data-action="gReset" title="Back to the standard ${esc(G.size)} measurements">Reset</button><button class="mini" data-action="gChart">Size chart</button>${G.cuts && G.cuts.length ? `<button class="mini" data-cmd="clearCuts" title="Put back everything that was cut away">Remove cut-outs (${G.cuts.length})</button>` : `<button class="mini" data-cmd="scissorsTool" title="Cut parts of the garment away (C)">Cut away</button>`}${G.warp && G.warp.length ? `<button class="mini" data-action="gUnwarp" title="Remove the free-form reshaping, keep the measurements">Clear reshaping</button>` : `<button class="mini" data-action="gWarp" title="Pull the garment's shape by hand (W)">Reshape</button>`}</div>`
-    ) + washSection(g);
+    ) + stitchSection(g) + washSection(g);
+  }
+  /* every stitch line on the garment, grouped by name ("Hem stitch", "Pocket stitch"…) */
+  function stitchLines(g) {
+    const out = new Map();
+    const isStitch = (c) => c.type === 'path' && c.stroke && c.stroke.color !== 'none' && (/stitch/i.test(c.name || '') || ['Machine stitches', 'Hand stitches'].includes((Stitches.get(c.stroke.dash) || [])[2]));
+    const walk = (list) => list.forEach((c) => {
+      if (c.role === 'back' || c.role === 'wear' || c.role === 'cut') return;
+      if (c.type === 'group') return walk(c.children);
+      if (!isStitch(c)) return;
+      const k = (c.name || 'Stitching').replace(/ [RL]$/, '');
+      if (!out.has(k)) out.set(k, []);
+      out.get(k).push(c);
+    });
+    walk(g.children);
+    return out;
+  }
+  function stitchSection(g) {
+    const L = stitchLines(g);
+    if (!L.size) return propsSection('Stitching', '<p class="muted">This garment has no stitch lines yet. To add one, draw a line on it with the Pen (P) or Pencil (N), then pick a stitch under Stroke.</p>');
+    const all = [...L.values()].flat();
+    const same = (f) => all.every((c) => c.stroke[f] === all[0].stroke[f]) ? all[0].stroke[f] : '';
+    const row = (key, label, dash, color, n) => `<div class="strow"><span title="${esc(label)}">${esc(label)}${n > 1 ? ` <em>×${n}</em>` : ''}</span><select data-gst="${esc(key)}">${dash ? '' : '<option value="" selected>Mixed…</option>'}${dashOptions(dash)}</select><input type="color" data-gstc="${esc(key)}" value="${color || '#1a1a1a'}" title="Thread colour"></div>`;
+    return propsSection(
+      'Stitching',
+      `${row('*', 'All stitching', same('dash'), same('color'), all.length)}
+      ${[...L].map(([k, cs]) => row(k, k, cs.every((c) => c.stroke.dash === cs[0].stroke.dash) ? cs[0].stroke.dash : '', cs[0].stroke.color, cs.length)).join('')}
+      <p class="muted">Pick a stitch and thread colour for each kind of stitching. The back view and 3D view follow. To change one single line, double-click into the garment, select the line and use Stroke below.</p>`
+    );
   }
   function washSection(g) {
     const W = g.garment.wash || {}, n = (g.garment.wear || []).length;
@@ -779,6 +808,21 @@
       }
       if (t.hasAttribute('data-showdims')) {
         if (commit) { S.showDims = t.checked; App.render(); UI.refresh(); }
+        return;
+      }
+      if (t.dataset.gst != null || t.dataset.gstc != null) {
+        const g = sel[0] && App.garmentOf(sel[0].id);
+        if (!g) return;
+        const key = t.dataset.gst ?? t.dataset.gstc, L = stitchLines(g);
+        const lines = key === '*' ? [...L.values()].flat() : L.get(key) || [];
+        if (t.dataset.gst != null) { if (!t.value) return; lines.forEach((c) => (c.stroke = { ...c.stroke, dash: t.value, width: c.stroke.width || 1 })); }
+        else lines.forEach((c) => (c.stroke = { ...c.stroke, color: t.value }));
+        if (commit) App.commit(); else App.render();
+        return;
+      }
+      if (t.hasAttribute('data-gback')) {
+        const g = sel[0] && App.garmentOf(sel[0].id);
+        if (g && commit) { g.garment.back = t.checked; App.syncBack(g); App.commit(); }
         return;
       }
       if (t.dataset.gwash) {

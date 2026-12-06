@@ -278,7 +278,7 @@
     const title = name || `My ${T[1].toLowerCase().replace(/ or .*/, '').replace('with sleeves', '').trim()}`;
     const g = A.newObj('group', { name: title, children: kids, fill: undefined, stroke: undefined });
     g.m = M.translate(an.ax, an.topY - plan.F0.y0 * s);
-    g.garment = { ...meta, cm: 1 / s, plain: true, morph: plan.morph, extras, title, drawn: true };
+    g.garment = { ...meta, cm: 1 / s, plain: true, morph: plan.morph, extras, title, drawn: true, back: true };
     const pg = App.page();
     // take the drawing off the page (top-level pieces) and put the garment in its place
     const ids = new Set([an.outline.id, ...an.extras.map((o) => o.id)]);

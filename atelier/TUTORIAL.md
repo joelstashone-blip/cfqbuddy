@@ -99,6 +99,13 @@ The **Library** tab has:
 
 New garments arrive at the page's scale, so everything on a page is drawn at the same real size.
 
+Every garment arrives as a **front and back pair**: the front on the left and the back on the right, seen from behind. The back is worked out from the front:
+- the neckline rises to a back neck;
+- buttons, plackets, flies and front pockets are left off;
+- back details are added, such as back pockets and a yoke on jeans, welt pockets on trousers, a yoke and box pleat on shirts, a collar band, and a centre back seam or zip.
+
+The pair is one garment. Move, colour, measure or reshape the front and the back follows. In 3D, the back view becomes the back of the same garment, not a second one.
+
 ## 6. Change the measurements
 
 Select a garment. In **Properties › Garment & measurements**:
@@ -108,6 +115,7 @@ Select a garment. In **Properties › Garment & measurements**:
 - **Measurements (points of measure):** chest width, body length, shoulder, neck, sleeve length and opening, waist, hips, hem, rise, inseam and more. Type a new value and press Return; the drawing redraws to match. Greyed-out measurements follow from the others.
 - **Real size** shows how big the garment is in real life.
 - **Show on canvas** turns the measurement labels on the page on or off (or use **Measurements** in the options bar, or **⇧M**).
+- **Back view** shows or hides the back of the garment next to the front. Tick it on designs made before back views existed to give them one.
 - **View in 3D** opens it in the 3D viewer.
 - **Reset** goes back to the standard measurements for the size. It keeps reshaping, cuts and distressing.
 - **Size chart** shows every measurement in every size, with your changes graded through.
@@ -208,6 +216,13 @@ Paint wear onto **just the parts you choose**. Pick an effect in the options bar
 - **Remove distressing** takes all of it off, holes included.
 
 ## 10. Stitches and lines
+
+**Change a garment's stitching.** Select the garment. In **Properties**, find the **Stitching** section:
+
+- **All stitching** changes every stitch line on the garment at once: pick the stitch type from the menu (topstitch, twin needle, triple needle, chain stitch, coverstitch, zigzag, saddle stitch and more), and click the colour square for the thread colour.
+- Below it, one row for each kind of stitching on the garment, such as **Hem stitch**, **Pocket stitch** or **Fly**, each with its own stitch type and thread colour. "×2" means a pair, left and right.
+- The back view and the 3D view follow, and your choice stays when you change the size or measurements.
+
 
 Any line can be a stitch. Select it, then pick a type in **Properties › Stroke**: solid, dashed, topstitch, twin needle, zigzag, overlock, cover stitch, blanket stitch and more. A preview and a short description appear under the menu. Set the **Width** for thicker or finer stitching.
 
@@ -341,6 +356,7 @@ Then press **Export**.
   - **flip horizontal / flip vertical**, **rotate 90°**;
   - the **align** buttons (left, centre, right, top, middle, bottom, distribute). One object aligns to the page; several align to each other.
 - **Garment & measurements:** for garments (chapter 6).
+- **Stitching:** for garments: the stitch type and thread colour of every kind of stitching (chapter 10).
 - **Wash & wear:** for garments (chapter 9).
 - **Make into garment…:** when a drawn outline is selected (chapter 8).
 - **Cut shape out of garment:** when a garment and shapes are selected together.
