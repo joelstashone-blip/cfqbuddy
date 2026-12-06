@@ -215,6 +215,13 @@ Any line can be a stitch. Select it, then pick a type in **Properties › Stroke
 
 Open it with **⇧⌘F**, **View in 3D** on a selected garment, or **3D view** in the top bar. Garments are cut from your flats, sewn, and draped in their real fabric around an invisible body, so you see the clothes on their own.
 
+**Switching between 2D and 3D.** Press **⇧⌘F** again, or click **← 2D** at the top left of the 3D view, to go back to your flat drawing. Nothing is lost either way:
+
+- Every change made in 3D is already in your design, and the flat on the page shows it.
+- The 3D view waits in the background with the garments you were wearing, the camera angle and your brush settings. Switch back and it is exactly as you left it, straight away.
+- If you changed a worn garment in 2D (its measurements, material, cut-outs, distressing), the 3D view drapes it again when you come back. With **Show previous shape** ticked, the old shape stays as a pink outline so you can compare.
+- A garment you select in 2D before switching is put on in 3D for you.
+
 **Moving around:**
 - drag the background to turn;
 - scroll or pinch to zoom;
@@ -358,7 +365,7 @@ Then press **Export**.
 
 | Menu | Commands |
 |---|---|
-| **File** | New collection ⌘N · Open ⌘O · Save ⌘S · Save as ⇧⌘S · Place image ⇧⌘P · Import garment photo (to scale) · Add ruler scale bar · Custom figure from measurements · 3D viewer ⇧⌘F · Export ⌘E · Tech pack ⇧⌘T |
+| **File** | New collection ⌘N · Open ⌘O · Save ⌘S · Save as ⇧⌘S · Place image ⇧⌘P · Import garment photo (to scale) · Add ruler scale bar · Custom figure from measurements · switch 2D / 3D ⇧⌘F · Export ⌘E · Tech pack ⇧⌘T |
 | **Edit** | Undo ⌘Z · Redo ⇧⌘Z · Cut ⌘X · Copy ⌘C · Paste ⌘V · Duplicate ⌘D · Delete ⌫ · Select all ⌘A · Deselect ⇧⌘A |
 | **Object** | Group ⌘G · Ungroup ⇧⌘G · Bring to front ⇧⌘] · Bring forward ⌘] · Send backward ⌘[ · Send to back ⇧⌘[ · Flip horizontal ⇧H · Flip vertical ⇧V · Rotate 90° · Convert to editable path · Make into garment · Cut shape out of garment · Lock ⌘2 · Unlock all ⌥⌘2 · Hide ⌘3 · Show all ⌥⌘3 |
 | **Page** | New page · Duplicate page as colourway · Delete page · Previous page ⌥← · Next page ⌥→ |
@@ -385,7 +392,7 @@ Then press **Export**.
 | ⌘] · ⌘[ (add ⇧) | Forward · Backward (to front · to back) |
 | ⌘+ · ⌘− · ⌘0 · ⌘1 | Zoom in · Zoom out · Fit page · Actual size |
 | ⌘S · ⇧⌘S · ⌘O · ⌘N | Save · Save as · Open · New |
-| ⌘E · ⇧⌘T · ⇧⌘F | Export · Tech pack · 3D viewer |
+| ⌘E · ⇧⌘T · ⇧⌘F | Export · Tech pack · switch between 2D and 3D |
 | ? | Shortcut list |
 
 ## 21. Tips and troubleshooting

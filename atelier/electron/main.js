@@ -3,6 +3,10 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron')
 const path = require('path');
 const fs = require('fs');
 
+// keep 3D (WebGL) available on every Mac: without this, a Mac whose graphics chip is on Chromium's
+// blocklist, or whose graphics process restarted, can show an empty 3D view
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
+
 let win = null;
 let pendingOpen = null; // a file double-clicked in Finder before the window was ready
 
@@ -99,7 +103,7 @@ function buildMenu() {
         { label: 'Add Ruler Scale Bar', click: send('scaleBar') },
         { label: 'Export…', accelerator: 'CmdOrCtrl+E', click: send('export') },
         { label: 'Tech Pack…', accelerator: 'Shift+CmdOrCtrl+T', click: send('techpack') },
-        { label: '3D Viewer…', accelerator: 'Shift+CmdOrCtrl+F', click: send('fitting') },
+        { label: 'Switch 2D / 3D', accelerator: 'Shift+CmdOrCtrl+F', click: send('fitting') },
         { label: 'Custom Figure from Measurements…', click: send('figure') },
         { type: 'separator' },
         { role: 'close' },

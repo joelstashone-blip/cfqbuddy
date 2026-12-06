@@ -563,8 +563,19 @@
 
   Fit.open = async (focusId) => {
     if (!window.THREE) return UI.toast('3D is not available in this window.');
+    // ⇧⌘F can arrive twice for one press (the Mac menu and the page both hear it): count it once
+    const now = Date.now();
+    if (now - (Fit._last || 0) < 350) return;
+    Fit._last = now;
+    // the 3D view is built once and kept: switching between 2D and 3D picks up where it was left
+    if (Fit._sess) {
+      if (Fit._sess.visible()) return Fit._sess.hide();
+      if (Fit._sess.usable()) return Fit._sess.reopen(focusId);
+      Fit._sess.destroy();
+      Fit._sess = null;
+    }
     const THREE = window.THREE;
-    const m = Fit.settings();
+    let m = Fit.settings();
     let gs = garmentsOnPage();
     const sel = new Set();
     const picked = focusId ? App.garmentOf(focusId) : null;
@@ -1034,17 +1045,30 @@
         <p class="muted" id="fitLegend" hidden><span class="fm loose"></span> loose <span class="fm ok"></span> relaxed <span class="fm snug"></span> snug <span class="fm tight"></span> tight</p></section>
       <section><h5>Use it</h5><div class="row wrap"><button class="mini accent" data-act="redrape">Drape again</button><button class="mini" data-act="snap">Add image to page</button><button class="mini" data-act="png">Download image</button></div></section>`;
 
-    const body = `<div class="fit3d-wrap"><aside class="fit-side" id="fitSide">${side()}</aside><div class="fit-stage"><div id="fitCanvas"></div><div class="fit-status" id="fitStatus">Building…</div><div class="fit-tip" id="fitTip" hidden></div><p class="fit-hint" id="fitHint">Click a garment to edit it · drag the pink handles to change it · drag elsewhere to turn · scroll to zoom</p></div></div>`;
+    const body = `<div class="fit3d-wrap"><aside class="fit-side" id="fitSide">${side()}</aside><div class="fit-stage"><div id="fitCanvas"></div><button class="pill fit-back" data-back2d title="Back to the flat drawing (⇧⌘F). The 3D view stays as it is for next time.">← 2D</button><div class="fit-status" id="fitStatus">Building…</div><div class="fit-tip" id="fitTip" hidden></div><p class="fit-hint" id="fitHint">Click a garment to edit it · drag the pink handles to change it · drag elsewhere to turn · scroll to zoom</p></div></div>`;
 
     UI._onModal = (w) => {
       UI._onModal = null;
       const host = $('#fitCanvas', w);
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+      st.w = w;
+      $('[data-back2d]', w).addEventListener('click', () => w._close(null));
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+      } catch (e) {
+        // the graphics could not start (often after the graphics chip reset): say so and offer a fresh start
+        st.lost = true;
+        status('');
+        host.innerHTML = `<div class="fit-fail"><p><b>The 3D view could not start the graphics.</b></p><p class="muted">This happens now and then after the Mac's graphics chip resets. Your design is safe.</p><button class="btn primary" data-retry3d>Try again</button></div>`;
+        $('[data-retry3d]', w).addEventListener('click', () => { w._close(null); setTimeout(() => Fit.open(focusId), 60); });
+        return;
+      }
       renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.05;
       host.appendChild(renderer.domElement);
+      // if the graphics card resets, the next switch to 3D starts a fresh view
+      renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); st.lost = true; status('The graphics were reset. Switch to 2D and back to see the garments again.'); });
       scene = new THREE.Scene();
       camera = new THREE.PerspectiveCamera(28, 1, 5, 5000);
       controls = new THREE.OrbitControls(camera, renderer.domElement);
@@ -1083,7 +1107,7 @@
       const ro = new ResizeObserver(resize);
       ro.observe(host);
       resize();
-      st.cleanup = () => { ro.disconnect(); cancelAnimationFrame(raf); renderer.dispose(); scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((mm) => { if (mm.map) mm.map.dispose(); mm.dispose(); }); }); };
+      st.cleanup = () => { ro.disconnect(); cancelAnimationFrame(raf); raf = 0; renderer.dispose(); renderer.forceContextLoss(); scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((mm) => { if (mm.map) mm.map.dispose(); mm.dispose(); }); }); };
       rebuild(true);
       setView('three');
       loop();
@@ -1092,10 +1116,14 @@
       // read-only peek used by automated checks
       Fit._live = { handles: () => { const r = renderer.domElement.getBoundingClientRect(); return st.handles.map((h) => { const p = screenOf(h.home); return { label: h.label, value: h.value, x: r.left + p.x, y: r.top + p.y }; }); }, active: () => st.active, settled: () => st.settled, flatPoint: (fx, fy, side = -1) => { const sim = st.sims.find((x) => x.cloth.g.id === st.active) || st.sims[0]; if (!sim) return null; const P = sim.cloth.P; let bi = 0, bd = Infinity; P.verts.forEach((v, i) => { const d = (v.x - fx) ** 2 + (v.y - fy) ** 2; if (d < bd) { bd = d; bi = i; } }); const at = (sd) => { const o = sd * P.verts.length * 3; return new THREE.Vector3(sim.cloth.pos[o + bi * 3], sim.cloth.pos[o + bi * 3 + 1], sim.cloth.pos[o + bi * 3 + 2]); }; const p3 = side >= 0 ? at(side) : [at(0), at(1)].sort((m, n) => m.distanceTo(camera.position) - n.distanceTo(camera.position))[0]; const r = renderer.domElement.getBoundingClientRect(), q = screenOf(p3); return { x: r.left + q.x, y: r.top + q.y, v: P.verts[bi] }; }, look: (y, d, a = 0) => { controls.target.set(0, y, 0); camera.position.set(Math.sin(a) * d, y, Math.cos(a) * d); controls.update(); } };
       const keys = (e) => {
-        if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z' || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+        if (!(e.metaKey || e.ctrlKey)) return;
+        // ⇧⌘F goes back to 2D, as it came
+        if (e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); if (Date.now() - (Fit._last || 0) < 350) return; Fit._last = Date.now(); return w._close(null); }
+        if (e.key.toLowerCase() !== 'z' || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
         e.preventDefault(); e.stopPropagation();
         historyMove(e.shiftKey ? 1 : -1);
       };
+      st.keys = keys;
       document.addEventListener('keydown', keys, true);
       const c0 = st.cleanup;
       st.cleanup = () => { document.removeEventListener('keydown', keys, true); c0(); };
@@ -1317,10 +1345,55 @@
       });
     }
 
+    /* ---- switching between 2D and 3D ---- */
+    const doc0 = S.doc;
+    // everything the drape depends on: when this is unchanged, the 3D view is still right
+    const sigOf = () => {
+      try {
+        return JSON.stringify([m, [...sel].sort(), [...sel].sort().map((id) => { const g = gById(id); if (!g) return null; const b = Fit.behaviour(g, S.doc); return [g, b.fab || null, b.mat ? b.mat.id : null]; })]);
+      } catch (e) { return String(Math.random()); }
+    };
+    function pause() {
+      if (!renderer) return;
+      cancelAnimationFrame(raf); raf = 0;
+      if (st.keys) document.removeEventListener('keydown', st.keys, true);
+      st.drag = null;
+      gs = garmentsOnPage();
+      st.sig = sigOf();
+      App.commit();
+    }
+    function resume(focusId) {
+      m = Fit.settings();
+      gs = garmentsOnPage();
+      for (const id of [...sel]) if (!gById(id)) sel.delete(id);
+      // what was picked in 2D comes into view too
+      const picked = focusId ? App.garmentOf(focusId) : null;
+      const chosen = picked ? [picked] : App.selObjs().map((o) => App.garmentOf(o.id)).filter(Boolean);
+      chosen.forEach((g) => sel.add(g.id));
+      if (chosen.length) st.active = chosen[0].id;
+      if (!sel.size) gs.slice(0, 2).forEach((g) => sel.add(g.id));
+      if (sigOf() !== st.sig) {
+        // changed in 2D: drape again, with the shape from before as the ghost
+        captureGhost();
+        rebuild(true);
+      } else {
+        // nothing changed: same drape, same camera; just point at the page's current objects
+        for (const s2 of st.sims) { const g = gById(s2.cloth.g.id); if (g) s2.cloth.g = g; }
+      }
+      refreshSide();
+      hint();
+      if (st.keys) document.addEventListener('keydown', st.keys, true);
+      if (!raf) loop();
+    }
+    Fit._sess = {
+      visible: () => !!(st.w && st.w.isConnected),
+      usable: () => !!st.w && !st.lost && S.doc === doc0,
+      hide: () => st.w && st.w._close(null),
+      reopen: async (fid) => { resume(fid); await st.w._reopen(); pause(); },
+      destroy: () => { st.building++; if (st.cleanup) st.cleanup(); if (st.w) st.w.remove(); },
+    };
     await UI.modal('3D viewer', body, [], 'xl fit3d');
-    st.building++;
-    if (st.cleanup) st.cleanup();
-    App.commit();
+    pause();
   };
 
   /* ================= 2D figure from measurements ================= */

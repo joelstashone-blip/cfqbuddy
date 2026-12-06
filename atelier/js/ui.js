@@ -151,7 +151,7 @@
       ['Add ruler scale bar', 'scaleBar', ''],
       '-',
       ['Custom figure from measurements…', 'figure', ''],
-      ['3D viewer…', 'fitting', SH + CMD + 'F'],
+      ['Switch 2D / 3D', 'fitting', SH + CMD + 'F'],
       ['Export…', 'export', CMD + 'E'],
       ['Tech pack…', 'techpack', SH + CMD + 'T'],
     ]],
@@ -1337,7 +1337,8 @@
 
   /* ---------------- dialogs ---------------- */
   UI.modal = (title, body, buttons = [], cls = '') =>
-    new Promise((resolve) => {
+    new Promise((res) => {
+      let resolve = res;
       const root = $('#modalRoot');
       const w = document.createElement('div');
       w.className = 'modal-wrap';
@@ -1366,6 +1367,8 @@
         if (v !== false) close(v ?? def.value ?? true);
       });
       w._close = close;
+      // show the same dialog again, exactly as it was left (the 3D view keeps its scene this way)
+      w._reopen = () => new Promise((r) => { resolve = r; root.appendChild(w); document.addEventListener('keydown', kd, true); });
       const f = w.querySelector('input,select,textarea');
       if (f) setTimeout(() => f.focus(), 30);
       if (UI._onModal) UI._onModal(w);
