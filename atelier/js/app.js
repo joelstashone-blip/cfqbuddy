@@ -19,6 +19,7 @@
     textStyle: { font: "'Didot', 'Bodoni 72', Georgia, serif", size: 36, weight: 400 },
     symmetry: false,
     reshape: { r: 8, sym: true }, // garment reshape brush: radius (cm), mirrored
+    pieceOpt: { mat: 'lace', color: '#f4efe6', mode: 'over', both: false, sym: false }, // material piece tool
     cutOpt: { sym: true }, // cut-away tool: mirror the cut to both sides
     wearOpt: { kind: 'fade', s: 0.7, sym: false, sizes: {} }, // distress tool: effect, strength, mirror, brush size per effect (cm)
     showDims: true,
@@ -242,7 +243,8 @@
       case 'rect':
         return `<rect ${common} x="${o.x}" y="${o.y}" width="${Math.max(0, o.w)}" height="${Math.max(0, o.h)}" rx="${o.r || 0}"${fs()}/>`;
       case 'ellipse':
-        return `<ellipse ${common} cx="${o.cx}" cy="${o.cy}" rx="${Math.max(0, o.rx)}" ry="${Math.max(0, o.ry)}"${fs()}/>`;
+        return `<ellipse ${common} cx="${o.cx}" cy="${o.cy}" rx="${Math.max(0, o.rx)}" ry="${Math.max(0, o.ry)}"${fs()}/>` +
+          (o.btn ? `<g transform="${M.str(o.m)}" pointer-events="none">${Templates.buttonDetail(o)}</g>` : '');
       case 'text': {
         const lines = String(o.text).split('\n');
         const anchor = { left: 'start', center: 'middle', right: 'end' }[o.align || 'left'];
@@ -257,23 +259,31 @@
         return `<image ${common} x="0" y="0" width="${o.w}" height="${o.h}" href="${src}" xlink:href="${src}" preserveAspectRatio="none"${filt}/>`;
       }
       case 'group': {
-        const cuts = o.children.filter((c) => c.role === 'cut' && c.visible !== false);
-        // effects painted on the back (in 3D) are not on the front view
-        const wears = o.children.filter((c) => c.role === 'wear' && c.visible !== false && !(c.wear && c.wear.side === 'back'));
-        if (!cuts.length && !wears.length) return `<g ${common}>${o.children.filter((c) => !(c.role === 'wear' && c.wear && c.wear.side === 'back')).map((c) => objSVG(c, defs, opt)).join('')}</g>`;
+        // effects and pieces that are only on the back (painted in 3D or on the back view) are not on the front
+        const backOnly = (c) => (c.role === 'wear' && c.wear && c.wear.side === 'back') || (c.role === 'piece' && c.piece && c.piece.side === 'back');
+        const kids = o.children.filter((c) => !backOnly(c));
+        const cuts = kids.filter((c) => c.role === 'cut' && c.visible !== false);
+        const wears = kids.filter((c) => c.role === 'wear' && c.visible !== false);
+        const inserts = kids.filter((c) => c.role === 'piece' && c.visible !== false && c.piece && c.piece.mode === 'insert');
+        if (!cuts.length && !wears.length && !inserts.length) return `<g ${common}>${kids.map((c) => objSVG(c, defs, opt)).join('')}</g>`;
         // a garment with cut-outs: everything is masked where it is cut away, and the new edge is
         // drawn only where it runs across the cloth
         const mid = `${pre}cut-${o.id}`, cid = `${pre}cutc-${o.id}`, B = 1e5;
         defs.list.push(`<mask id="${mid}" maskUnits="userSpaceOnUse" x="${-B}" y="${-B}" width="${2 * B}" height="${2 * B}"><rect x="${-B}" y="${-B}" width="${2 * B}" height="${2 * B}" fill="#fff"/>${cuts.map((c) => `<path transform="${M.str(c.m)}" d="${A.nodesToD(c.nodes, true)}" fill="#000"/>`).join('')}</mask>`);
         const bd = o.children.find((c) => c.role === 'body');
         defs.list.push(`<clipPath id="${cid}">${bd ? `<path transform="${M.str(bd.m)}" d="${A.nodesToD(bd.nodes, true)}"/>` : ''}</clipPath>`);
-        const rest = o.children.filter((c) => c.role !== 'cut' && c.role !== 'wear' && c.role !== 'back').map((c) => objSVG(c, defs, opt)).join('');
-        const backs = o.children.filter((c) => c.role === 'back').map((c) => objSVG(c, defs, opt)).join('');
+        // set-in pieces: the cloth under them is taken away (a sheer lace insert shows through)
+        const iid = `${pre}ins-${o.id}`;
+        if (inserts.length) defs.list.push(`<mask id="${iid}" maskUnits="userSpaceOnUse" x="${-B}" y="${-B}" width="${2 * B}" height="${2 * B}"><rect x="${-B}" y="${-B}" width="${2 * B}" height="${2 * B}" fill="#fff"/>${cuts.concat(inserts).map((c) => `<path transform="${M.str(c.m)}" d="${A.nodesToD(c.nodes, true)}" fill="#000"/>`).join('')}</mask>`);
+        const rest = kids.filter((c) => !['cut', 'wear', 'back', 'piece'].includes(c.role)).map((c) => objSVG(c, defs, opt)).join('');
+        const pieces = kids.filter((c) => c.role === 'piece').map((c) => objSVG(c, defs, opt)).join('');
+        const backs = kids.filter((c) => c.role === 'back').map((c) => objSVG(c, defs, opt)).join('');
         const edges = cuts.map((c) => objSVG(c, defs, opt)).join('');
         // distressing sits on the cloth, so it is clipped to the garment and cut where the garment is cut
         const wear = wears.map((c) => objSVG(c, defs, opt)).join('');
         const mk = cuts.length ? ` mask="url(#${mid})"` : '';
-        return `<g ${common}><g${mk}>${rest}</g>${wear ? `<g clip-path="url(#${cid})"${mk}>${wear}</g>` : ''}${edges ? `<g clip-path="url(#${cid})"${mk}>${edges}</g>` : ''}${backs}</g>`;
+        const mkRest = inserts.length ? ` mask="url(#${iid})"` : mk;
+        return `<g ${common}><g${mkRest}>${rest}</g>${pieces ? `<g${mk}>${pieces}</g>` : ''}${wear ? `<g clip-path="url(#${cid})"${mk}>${wear}</g>` : ''}${edges ? `<g clip-path="url(#${cid})"${mk}>${edges}</g>` : ''}${backs}</g>`;
       }
     }
     return '';
@@ -642,7 +652,7 @@
       S.drag = { kind: 'wear', g, pts: [p] };
       return;
     }
-    if (tool === 'scissors') {
+    if (tool === 'scissors' || tool === 'piece') {
       S.drag = { kind: 'lasso', pts: [p] };
       return;
     }
@@ -829,6 +839,67 @@
     renderOverlay();
   }
 
+  /* ---------- live sizes while dragging ----------
+     A label by the pointer shows the garment's measurements that are changing (with the change),
+     or the real width × height of whatever is being dragged. */
+  const cmPerWorld = (id) => {
+    const g = App.garmentOf(id);
+    if (g) { const W = worldOf(g.id); return g.garment.cm / (Math.hypot(W[0], W[1]) || 1); }
+    const pg = page();
+    return pg.pxPerCm ? 1 / pg.pxPerCm : 0;
+  };
+  function liveTarget(d) {
+    if (d.kind === 'reshape') return { g: d.g };
+    if (d.kind === 'node') return { g: App.garmentOf(d.o.id), o: d.o };
+    if (d.kind === 'scale') {
+      const gs = d.items.map((it) => it.o).filter((o) => o.garment);
+      if (d.items.length === 1 && gs.length === 1) return { g: gs[0], scaled: d.items[0] };
+      return { box: true };
+    }
+    return null;
+  }
+  function liveSize(d, e) {
+    if (!d.live) {
+      const t = liveTarget(d);
+      if (!t) return;
+      d.live = { ...t, m0: t.g ? App.measure(t.g) : null };
+    }
+    const L = d.live, u = S.doc.units || 'cm';
+    let rows = [];
+    if (L.g && L.m0 && L.m0.length) {
+      let ms;
+      if (L.scaled) {
+        // a garment being scaled: its group is not baked yet, so scale the starting measurements
+        const a = L.scaled.o.m, a0 = L.scaled.m0;
+        const sx = Math.hypot(a[0], a[1]) / (Math.hypot(a0[0], a0[1]) || 1), sy = Math.hypot(a[2], a[3]) / (Math.hypot(a0[2], a0[3]) || 1);
+        ms = L.m0.map((pm) => ({ ...pm, value: pm.value * (pm.axis === 'x' ? sx : pm.axis === 'y' ? sy : Math.sqrt(sx * sy)) }));
+      } else ms = App.measure(L.g);
+      rows = ms.map((pm, i) => ({ label: pm.label, v: pm.value, dv: pm.value - (L.m0[i] ? L.m0[i].value : pm.value) }))
+        .filter((r) => Math.abs(r.dv) >= 0.05)
+        .sort((x, y) => Math.abs(y.dv) - Math.abs(x.dv))
+        .slice(0, 4);
+    }
+    if (!rows.length) {
+      // not a garment measurement: show the size of what is being dragged
+      const ids = L.o ? [L.o.id] : L.box ? S.sel : L.g ? [L.g.id] : [];
+      const boxes = ids.map((id) => worldBox(id)).filter(Boolean);
+      const k = ids.length ? cmPerWorld(ids[0]) : 0;
+      if (boxes.length && k) {
+        const b = A.aabb(boxes.flatMap((q) => [{ x: q.x, y: q.y }, { x: q.x + q.w, y: q.y + q.h }]));
+        rows = [{ label: 'Width', v: b.w * k }, { label: 'Height', v: b.h * k }];
+      }
+    }
+    let el = document.getElementById('liveSize');
+    if (!el) { el = document.createElement('div'); el.id = 'liveSize'; el.className = 'live-size'; document.body.appendChild(el); }
+    if (!rows.length) { el.hidden = true; return; }
+    el.innerHTML = rows.map((r) => `<div><span>${A.esc(r.label)}</span><b>${Templates.fmt(r.v, u)}</b>${r.dv != null ? `<em class="${r.dv > 0 ? 'up' : 'down'}">${r.dv > 0 ? '+' : '−'}${Templates.fmt(Math.abs(r.dv), u)}</em>` : ''}</div>`).join('');
+    el.hidden = false;
+    const x = Math.min(e.clientX + 18, window.innerWidth - el.offsetWidth - 8), y = Math.min(e.clientY + 18, window.innerHeight - el.offsetHeight - 8);
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+  }
+  function liveSizeEnd() { const el = document.getElementById('liveSize'); if (el) el.hidden = true; }
+
   function onMove(e) {
     if (penDrag(e)) return;
     moveCore(e);
@@ -874,6 +945,7 @@
       d.g.garment.warp = [...(d.w0 || []), pull];
       App.regenGarment(d.g);
       App.render();
+      liveSize(d, e);
       return;
     }
     if (d.kind === 'pan') {
@@ -919,6 +991,7 @@
       d.items.forEach((it) => applyT(it.o, T, it.m0, it.P));
       d.moved = true;
       App.render();
+      liveSize(d, e);
       return;
     }
     if (d.kind === 'rotate') {
@@ -955,7 +1028,11 @@
           n[other] = { x: n.x + (vx / vl) * len, y: n.y + (vy / vl) * len };
         }
       }
+      // the back view follows the front as the point moves
+      const gd = App.garmentOf(d.o.id);
+      if (gd && gd.garment.back) App.syncBack(gd);
       App.render();
+      liveSize(d, e);
       return;
     }
     if (d.kind === 'ruler') {
@@ -1016,6 +1093,7 @@
   }
 
   function onUp(e) {
+    liveSizeEnd();
     try { stage.releasePointerCapture(e.pointerId); } catch (_) {}
     stage.classList.remove('panning');
     if (S.pen && S.pen.down) {
@@ -1527,7 +1605,7 @@
     r.kids.forEach((c) => {
       const o = old[c.name + '#' + (c2[c.name] = (c2[c.name] ?? -1) + 1)];
       if (!o) return;
-      for (const f of ['fill', 'stroke', 'opacity', 'blend', 'fx', 'visible', 'locked']) if (o[f] !== undefined) c[f] = A.clone(o[f]);
+      if (c.role !== 'piece' && !c.btn) for (const f of ['fill', 'stroke', 'opacity', 'blend', 'fx', 'visible', 'locked']) if (o[f] !== undefined) c[f] = A.clone(o[f]);
       c.id = o.id;
     });
     const oldBack = g.children.find((c) => c.role === 'back');
@@ -1609,6 +1687,15 @@
     return best;
   };
   function finishLasso(pts) {
+    if (S.tool === 'piece') {
+      if (pts.length < 6) return UI.toast('Draw all the way around the piece you want to add.');
+      const g = App.garmentUnder(pts);
+      if (!g) return UI.toast('Draw the piece over a garment.');
+      if (!App.addPiece(g, pts)) return;
+      S.sel = [g.id];
+      App.commit();
+      return UI.toast('Piece added. Change its material, colour or how it is set in under Material pieces in the panel.');
+    }
     if (pts.length < 6) return UI.toast('Draw all the way around the part you want to cut away.');
     const g = App.garmentUnder(pts);
     if (!g) return UI.toast('Draw over a garment to cut part of it away.');
@@ -1617,6 +1704,76 @@
     App.commit();
     UI.toast(`Cut away${S.cutOpt.sym ? ' on both sides' : ''}. ⌘Z undoes it; Remove cut-outs brings the whole garment back.`);
   }
+  /* ---------- buttons ---------- */
+  App.setButtons = (g, patch) => {
+    const G = g.garment;
+    const cur = G.buttons || {};
+    if (!G.buttons) {
+      // first change: start from what the garment has now
+      const cols = Templates.buttonColumns(g.children), btns = Templates.buttonsOf(g.children);
+      const main = cols[0] ? cols[0][0] : btns[0];
+      cur.size = main ? Math.round(Math.min(main.rx, main.ry) * G.cm * 20) : 14;
+      if (cols[0]) cur.count = cols[0].length;
+      cur.type = 'four';
+      cur.finish = 'plastic';
+      cur.color = '#ffffff';
+    }
+    G.buttons = { ...cur, ...patch };
+    App.regenGarment(g);
+    return true;
+  };
+
+  /* ---------- material pieces ---------- */
+  App.pieceFill = (matId, color) => {
+    const f = Fabrics.forMaterial(S.doc, matId, color, 'none');
+    return { type: 'fabric', fabric: f.id };
+  };
+  /* add a piece of material drawn over the garment (page points); look = {fill, stroke} or the piece tool's settings */
+  App.addPiece = (g, pagePts, look = null, opt = S.pieceOpt) => {
+    const G = g.garment, Fm = App.flatFrame(g);
+    const onBack = App.backAt(g, pagePts[0]);
+    const pts = [];
+    for (const p of pagePts) {
+      const f = onBack ? App.flatOfBack(g, p) : App.flatOf(g, p);
+      const last = pts[pts.length - 1];
+      if (last && Math.hypot(f.x - last.x, f.y - last.y) < 0.3) continue;
+      pts.push(f);
+    }
+    if (pts.length < 3) return false;
+    const r4 = (v) => Math.round(v * 1e4) / 1e4;
+    const mat = Fabrics.material(opt.mat);
+    const n = (G.pieces || []).length + 1;
+    G.pieces = [...(G.pieces || []), {
+      name: `${mat && !look ? mat.name : 'Material'} piece ${n}`,
+      pts: pts.map((q) => [r4(q.x / Fm.hx), r4((q.y - Fm.y0) / Fm.h)]),
+      after: (G.warp || []).length,
+      sym: !!opt.sym,
+      side: opt.both ? 'both' : onBack ? 'back' : 'front',
+      mode: opt.mode === 'insert' ? 'insert' : 'over',
+      fill: look && look.fill ? A.clone(look.fill) : App.pieceFill(opt.mat, opt.color),
+      stroke: look && look.stroke && look.stroke.color !== 'none' ? A.clone(look.stroke) : { color: '#1a1a1a', width: 1, dash: 'solid' },
+      ...(look ? {} : { mat: opt.mat, color: opt.color }),
+    }];
+    App.regenGarment(g);
+    return true;
+  };
+  App.setPiece = (g, i, patch) => {
+    const pc = g.garment.pieces && g.garment.pieces[i];
+    if (!pc) return false;
+    Object.assign(pc, patch);
+    if (patch.mat || patch.color) { pc.mat = patch.mat || pc.mat || 'lace'; pc.color = patch.color || pc.color || '#f4efe6'; pc.fill = App.pieceFill(pc.mat, pc.color); }
+    App.regenGarment(g);
+    return true;
+  };
+  App.removePiece = (g, i) => {
+    const P = g.garment.pieces || [];
+    if (!P[i]) return false;
+    g.garment.pieces = P.filter((_, k) => k !== i);
+    if (!g.garment.pieces.length) delete g.garment.pieces;
+    App.regenGarment(g);
+    return true;
+  };
+
   /* ---------- distressing ---------- */
   const flatNorm = (g, flatPts) => {
     const Fm = App.flatFrame(g), r4 = (v) => Math.round(v * 1e4) / 1e4;
@@ -1746,6 +1903,7 @@
   App.applyMaterial = (objs, fill) => {
     const go = (o) => {
       if (o.type === 'group') return o.children.forEach(go);
+      if (o.role === 'piece') return;
       if (o.type === 'image' || o.type === 'text' || (o.type === 'path' && !o.closed)) return;
       if (/^(Button|Eyelet|Aglet|Zip pull|Snap)/.test(o.name || '')) return;
       const f = o.fill;

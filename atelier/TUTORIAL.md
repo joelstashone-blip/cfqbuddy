@@ -9,7 +9,7 @@ On a Mac, ⌘ is the Command key, ⇧ is Shift and ⌥ is Option.
 ## Contents
 
 - Part 1: Getting started (install, the screen, your first garment, saving)
-- Part 2: Designing, step by step (library garments, measurements, fabric, your own design, reshaping, cutting, distressing, 3D, tech packs, export)
+- Part 2: Designing, step by step (library garments, measurements, fabric, your own design, reshaping, cutting, distressing, buttons, material pieces, stitching, 3D, tech packs, export)
 - Part 3: Reference (every tool, panel, button and menu, shortcuts, troubleshooting)
 
 ---
@@ -115,6 +115,7 @@ Select a garment. In **Properties › Garment & measurements**:
 - **Size** regrades it, and **cm / in** switches units.
 - **Measurements (points of measure):** chest width, body length, shoulder, neck, sleeve length and opening, waist, hips, hem, rise, inseam and more. Type a new value and press Return; the drawing redraws to match. Greyed-out measurements follow from the others.
 - **Real size** shows how big the garment is in real life.
+- **Live sizes while you drag:** when you drag a point with **Direct selection (A)**, pull with **Reshape (W)** or drag a corner to scale, a small label next to the pointer shows the real sizes as they change, such as "Hem width 53.6 cm +3.8". For a shape such as a pocket it shows its width × height in cm.
 - **Show on canvas** turns the measurement labels on the page on or off (or use **Measurements** in the options bar, or **⇧M**).
 - **Back view** shows or hides the back of the garment next to the front. Tick it on designs made before back views existed to give them one.
 - **View in 3D** opens it in the 3D viewer.
@@ -216,7 +217,40 @@ Paint wear onto **just the parts you choose**. Pick an effect in the options bar
 - **Whole-garment washes** are in **Properties › Wash & wear**: **Faded**, **Acid wash** and **Vintage grime** sliders. Leave them at zero if you only want effects on certain areas.
 - **Remove distressing** takes all of it off, holes included.
 
-## 10. Stitches and lines
+## 10. Buttons, material pieces and stitches
+
+### Buttons
+
+Select a garment that has buttons (shirts, polos, blazers, trench coats, cardigans, jeans). In **Properties**, find the **Buttons** section:
+
+- **Type:** 4-hole, 2-hole, shank, jeans tack, snap, fabric-covered or toggle.
+- **Finish:** plastic, metal, mother of pearl, horn, wood or fabric-covered. The finish changes how the button looks.
+- **Size (mm):** how big each button is across. Use **−** and **+**, or type a number.
+- **How many:** the number of buttons down the front (or in each row, on a double-breasted coat). They're spaced evenly.
+- **Colour** and **Thread:** the button's colour and the thread through its holes. The round swatches are quick colours: white, black, brown, gold, silver, cream, burgundy and navy.
+- **Reset buttons** goes back to the pattern's own buttons.
+
+Your buttons stay when you change the size or measurements, and the 3D view shows them.
+
+### Material pieces: lace, leather, sheer inserts
+
+You can add a piece of another material onto a garment, for example lace on the sleeve of a dress shirt, a leather yoke or a sheer mesh panel.
+
+**Draw it on:**
+1. Select the garment and choose **Add a piece…** in **Properties › Material pieces**, or press **F** for the **Material piece** tool.
+2. In the options bar above the canvas, pick:
+   - the **material** (lace, organza, leather, mesh and every other material);
+   - the **colour**;
+   - **On top** (sits over the cloth, like an appliqué) or **Set in** (replaces the cloth under it, like a lace insert: sheer materials let the skin show through);
+   - **Front and back** to put it on both, for example all round a sleeve;
+   - **Mirror** to repeat it on the other side, such as the other sleeve.
+3. Draw around the area on the garment. The piece is clipped to the garment's edge.
+
+**Or use a shape you drew:** draw any shape over the garment, select the shape and the garment, and choose **Add to garment as material** (in Properties or the **Object** menu). The shape keeps its fill, so give it a fabric first if you like.
+
+Every piece is listed in **Properties › Material pieces**, where you can change its material, colour, On top / Set in, which side it's on (front, back or both) and Mirror, or **Remove** it. Pieces follow the garment through sizes, measurement and material changes, the back view and 3D.
+
+### Stitching
 
 **Change a garment's stitching.** Select the garment. In **Properties**, find the **Stitching** section:
 
@@ -317,6 +351,7 @@ Then press **Export**.
 | **Direct selection** | A | Edit points and curve handles. Double-click a point to switch between smooth and corner; double-click the outline to add a point; ⌥-click a point to delete it. | — |
 | **Reshape** | W | Drag on a garment to pull its shape (chapter 9). | Brush size, Mirror both sides, Clear reshaping |
 | **Cut away** | C | Draw around part of a garment to remove it (chapter 9). | Mirror both sides, Remove cut-outs |
+| **Material piece** | F | Draw around part of a garment to add a piece of lace, leather or any material there (chapter 10). | Material, Colour, On top / Set in, Front and back, Mirror |
 | **Distress** | D | Paint fades, sanding, bleach, grime and acid; stamp whiskers, rips and holes; fray edges (chapter 9). | Effect, Size, Strength, Mirror |
 | **Pen** | P | Click for corners, drag for curves. Click the first point to close; Return finishes; Esc cancels. | Stroke width and line type |
 | **Brush** | B | Draw freehand. | Brush presets, Size, Smooth, Opacity, Fill closed shapes |
@@ -357,6 +392,8 @@ Then press **Export**.
   - **flip horizontal / flip vertical**, **rotate 90°**;
   - the **align** buttons (left, centre, right, top, middle, bottom, distribute). One object aligns to the page; several align to each other.
 - **Garment & measurements:** for garments (chapter 6).
+- **Buttons:** for garments with buttons: type, finish, size, how many, colour and thread (chapter 10).
+- **Material pieces:** lace, leather or other pieces added onto the garment (chapter 10).
 - **Stitching:** for garments: the stitch type and thread colour of every kind of stitching (chapter 10).
 - **Wash & wear:** for garments (chapter 9).
 - **Make into garment…:** when a drawn outline is selected (chapter 8).
@@ -396,7 +433,7 @@ Then press **Export**.
 
 | Keys | Action |
 |---|---|
-| V · A · W · C · D | Selection · Direct selection · Reshape · Cut away · Distress |
+| V · A · W · C · D · F | Selection · Direct selection · Reshape · Cut away · Distress · Material piece |
 | P · B · R · E · L · T | Pen · Brush · Rectangle · Ellipse · Line · Type |
 | K · I · U · H · Z | Fill bucket · Eyedropper · Measuring tape · Hand · Zoom |
 | [ and ] | Smaller and bigger brush (Brush, Reshape, Distress) |

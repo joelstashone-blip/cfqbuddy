@@ -39,7 +39,7 @@ hr{border:0;border-top:2px solid var(--line);margin:48px 0}
 <li><a href="#7-choose-fabric-and-colour">7. Choose fabric and colour</a></li>
 <li><a href="#8-draw-your-own-garment">8. Draw your own garment</a></li>
 <li><a href="#9-reshape-cut-away-and-distress">9. Reshape, cut away and distress</a></li>
-<li><a href="#10-stitches-and-lines">10. Stitches and lines</a></li>
+<li><a href="#10-buttons-material-pieces-and-stitches">10. Buttons, material pieces and stitches</a></li>
 <li><a href="#11-the-3d-viewer">11. The 3D viewer</a></li>
 <li><a href="#12-garment-photos-to-scale">12. Garment photos to scale</a></li>
 <li><a href="#13-figures-and-croquis">13. Figures and croquis</a></li>
@@ -204,6 +204,7 @@ hr{border:0;border-top:2px solid var(--line);margin:48px 0}
 <li><strong>Size</strong> regrades it, and <strong>cm / in</strong> switches units.</li>
 <li><strong>Measurements (points of measure):</strong> chest width, body length, shoulder, neck, sleeve length and opening, waist, hips, hem, rise, inseam and more. Type a new value and press Return; the drawing redraws to match. Greyed-out measurements follow from the others.</li>
 <li><strong>Real size</strong> shows how big the garment is in real life.</li>
+<li><strong>Live sizes while you drag:</strong> when you drag a point with <strong>Direct selection (A)</strong>, pull with <strong>Reshape (W)</strong> or drag a corner to scale, a small label next to the pointer shows the real sizes as they change, such as "Hem width 53.6 cm +3.8". For a shape such as a pocket it shows its width × height in cm.</li>
 <li><strong>Show on canvas</strong> turns the measurement labels on the page on or off (or use <strong>Measurements</strong> in the options bar, or <strong>⇧M</strong>).</li>
 <li><strong>Back view</strong> shows or hides the back of the garment next to the front. Tick it on designs made before back views existed to give them one.</li>
 <li><strong>View in 3D</strong> opens it in the 3D viewer.</li>
@@ -350,7 +351,36 @@ hr{border:0;border-top:2px solid var(--line);margin:48px 0}
 <li><strong>Whole-garment washes</strong> are in <strong>Properties › Wash &amp; wear</strong>: <strong>Faded</strong>, <strong>Acid wash</strong> and <strong>Vintage grime</strong> sliders. Leave them at zero if you only want effects on certain areas.</li>
 <li><strong>Remove distressing</strong> takes all of it off, holes included.</li>
 </ul>
-<h2 id="10-stitches-and-lines">10. Stitches and lines</h2>
+<h2 id="10-buttons-material-pieces-and-stitches">10. Buttons, material pieces and stitches</h2>
+<h3 id="buttons">Buttons</h3>
+<p>Select a garment that has buttons (shirts, polos, blazers, trench coats, cardigans, jeans). In <strong>Properties</strong>, find the <strong>Buttons</strong> section:</p>
+<ul>
+<li><strong>Type:</strong> 4-hole, 2-hole, shank, jeans tack, snap, fabric-covered or toggle.</li>
+<li><strong>Finish:</strong> plastic, metal, mother of pearl, horn, wood or fabric-covered. The finish changes how the button looks.</li>
+<li><strong>Size (mm):</strong> how big each button is across. Use <strong>−</strong> and <strong>+</strong>, or type a number.</li>
+<li><strong>How many:</strong> the number of buttons down the front (or in each row, on a double-breasted coat). They're spaced evenly.</li>
+<li><strong>Colour</strong> and <strong>Thread:</strong> the button's colour and the thread through its holes. The round swatches are quick colours: white, black, brown, gold, silver, cream, burgundy and navy.</li>
+<li><strong>Reset buttons</strong> goes back to the pattern's own buttons.</li>
+</ul>
+<p>Your buttons stay when you change the size or measurements, and the 3D view shows them.</p>
+<h3 id="material-pieces-lace-leather-sheer-inserts">Material pieces: lace, leather, sheer inserts</h3>
+<p>You can add a piece of another material onto a garment, for example lace on the sleeve of a dress shirt, a leather yoke or a sheer mesh panel.</p>
+<p><strong>Draw it on:</strong></p>
+<ol>
+<li>Select the garment and choose <strong>Add a piece…</strong> in <strong>Properties › Material pieces</strong>, or press <strong>F</strong> for the <strong>Material piece</strong> tool.</li>
+<li>In the options bar above the canvas, pick:<ul>
+<li>the <strong>material</strong> (lace, organza, leather, mesh and every other material);</li>
+<li>the <strong>colour</strong>;</li>
+<li><strong>On top</strong> (sits over the cloth, like an appliqué) or <strong>Set in</strong> (replaces the cloth under it, like a lace insert: sheer materials let the skin show through);</li>
+<li><strong>Front and back</strong> to put it on both, for example all round a sleeve;</li>
+<li><strong>Mirror</strong> to repeat it on the other side, such as the other sleeve.</li>
+</ul>
+</li>
+<li>Draw around the area on the garment. The piece is clipped to the garment's edge.</li>
+</ol>
+<p><strong>Or use a shape you drew:</strong> draw any shape over the garment, select the shape and the garment, and choose <strong>Add to garment as material</strong> (in Properties or the <strong>Object</strong> menu). The shape keeps its fill, so give it a fabric first if you like.</p>
+<p>Every piece is listed in <strong>Properties › Material pieces</strong>, where you can change its material, colour, On top / Set in, which side it's on (front, back or both) and Mirror, or <strong>Remove</strong> it. Pieces follow the garment through sizes, measurement and material changes, the back view and 3D.</p>
+<h3 id="stitching">Stitching</h3>
 <p><strong>Change a garment's stitching.</strong> Select the garment. In <strong>Properties</strong>, find the <strong>Stitching</strong> section:</p>
 <ul>
 <li><strong>All stitching</strong> changes every stitch line on the garment at once: pick the stitch type from the menu (topstitch, twin needle, triple needle, chain stitch, coverstitch, zigzag, saddle stitch and more), and click the colour square for the thread colour.</li>
@@ -479,6 +509,12 @@ Every change updates your design on the page too.</li>
 <td>Mirror both sides, Remove cut-outs</td>
 </tr>
 <tr>
+<td><strong>Material piece</strong></td>
+<td>F</td>
+<td>Draw around part of a garment to add a piece of lace, leather or any material there (chapter 10).</td>
+<td>Material, Colour, On top / Set in, Front and back, Mirror</td>
+</tr>
+<tr>
 <td><strong>Distress</strong></td>
 <td>D</td>
 <td>Paint fades, sanding, bleach, grime and acid; stamp whiskers, rips and holes; fray edges (chapter 9).</td>
@@ -584,6 +620,8 @@ Every change updates your design on the page too.</li>
 </ul>
 </li>
 <li><strong>Garment &amp; measurements:</strong> for garments (chapter 6).</li>
+<li><strong>Buttons:</strong> for garments with buttons: type, finish, size, how many, colour and thread (chapter 10).</li>
+<li><strong>Material pieces:</strong> lace, leather or other pieces added onto the garment (chapter 10).</li>
 <li><strong>Stitching:</strong> for garments: the stitch type and thread colour of every kind of stitching (chapter 10).</li>
 <li><strong>Wash &amp; wear:</strong> for garments (chapter 9).</li>
 <li><strong>Make into garment…:</strong> when a drawn outline is selected (chapter 8).</li>
@@ -657,8 +695,8 @@ Every change updates your design on the page too.</li>
 </thead>
 <tbody>
 <tr>
-<td>V · A · W · C · D</td>
-<td>Selection · Direct selection · Reshape · Cut away · Distress</td>
+<td>V · A · W · C · D · F</td>
+<td>Selection · Direct selection · Reshape · Cut away · Distress · Material piece</td>
 </tr>
 <tr>
 <td>P · B · R · E · L · T</td>

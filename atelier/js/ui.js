@@ -17,6 +17,7 @@
     direct: ic('<path d="M5 3l10 6.5-4.4 1.1L8.4 15z"/>'),
     distress: ic('<path d="M4 16c3-1 4-4 6-6s5-3 6-6"/><path d="M6 6l1.2 1.2M10 4.5l.4 1.6M13.5 13l1.6.4M12 16.5l1.2-1.2" stroke-width="1.2"/><circle cx="10" cy="10" r="1.2" fill="currentColor"/>'),
     scissors: ic('<circle cx="5.5" cy="14.5" r="2.3"/><circle cx="14.5" cy="14.5" r="2.3"/><path d="M7.2 12.8L15 3M12.8 12.8L5 3"/>'),
+    piece: ic('<path d="M3.5 5.5h13v11h-13z"/><path d="M7 9.5c1-1.4 2.3-1.4 3 0s2 1.4 3 0M7 13c1-1.4 2.3-1.4 3 0s2 1.4 3 0" stroke-width="1.1"/>'),
     reshape: ic('<circle cx="8" cy="8" r="5" stroke-dasharray="2 1.6"/><path d="M8 8l7.5 7.5M12.5 15.5h3v-3"/>'),
     pen: ic('<path d="M10 2.5l5 8-5 7-5-7z"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><path d="M10 2.5v6.2"/>'),
     brush: ic('<path d="M16.5 3.5c-2 1-6.5 5.5-7.8 7.5l1.3 1.3c2-1.3 6.5-5.8 7.5-7.8z"/><path d="M8 11.8c-2 0-3.2 1.4-3.2 3 0 1-.8 1.7-1.8 1.7 3.6 1.5 7-.3 6.4-3.3z" fill="currentColor"/>'),
@@ -68,6 +69,7 @@
     ['direct', 'Direct selection (edit points)', 'A'],
     ['reshape', 'Reshape garment — drag to pull its shape', 'W'],
     ['scissors', 'Cut away — draw around the part of a garment to remove', 'C'],
+    ['piece', 'Material piece — draw a piece of lace, leather or any material onto a garment', 'F'],
     ['distress', 'Distress — fade, sand, bleach, rip and fray garments', 'D'],
     ['pen', 'Pen', 'P'],
     ['brush', 'Brush', 'B'],
@@ -85,6 +87,7 @@
     select: 'Click to select · Shift-click to add · Alt-drag duplicates · drag corners to scale (Shift keeps proportions) · round handle rotates',
     direct: 'Drag points and handles · double-click a point to switch smooth/corner · double-click the outline to add a point · Alt-click a point to delete it',
     distress: 'Paint on a garment to fade, sand, bleach or dirty it · click to stamp whiskers, a rip or a hole (drag to stamp several) · drag along a hem to fray it · whole-garment washes are in the panel',
+    piece: 'Draw around a part of a garment to add a piece of material there: lace on a sleeve, a leather yoke, a sheer insert · pick the material, colour and how it is set in above · or draw any shape over a garment, select both and use Add to garment as material',
     scissors: 'Draw around the part of a garment to cut it away: a neckline, a cut-out, a crop, one shoulder, a slit · or select a garment and a shape and use Cut shape out of garment',
     reshape: 'Drag on a garment to pull its shape: out to widen or flare, in to nip, down to lengthen · [ and ] change the brush · the change follows the garment into every size',
     pen: 'Click for corners · drag for curves · click the first point to close · Enter to finish · Esc cancels',
@@ -184,6 +187,7 @@
       '-',
       ['Make into garment…', 'makeGarment', ''],
       ['Cut shape out of garment', 'cutShape', ''],
+      ['Add shape to garment as material', 'pieceShape', ''],
       '-',
       ['Lock', 'lock', CMD + '2'],
       ['Unlock all', 'unlockAll', ALT + CMD + '2'],
@@ -299,6 +303,25 @@
         S.sel = gs.length ? [gs[0].id] : [];
         App.commit();
         UI.toast(`Cut ${n} shape${n > 1 ? 's' : ''} out of the garment${S.cutOpt.sym ? ', mirrored' : ''}.`);
+      },
+      pieceTool: () => UI.setTool('piece'),
+      pieceShape: () => {
+        const sel = App.selObjs();
+        const gs = [...new Set(sel.map((o) => App.garmentOf(o.id)).filter(Boolean))];
+        const shapes = sel.filter((o) => !App.garmentOf(o.id) && ['path', 'ellipse', 'rect'].includes(o.type));
+        if (!shapes.length) return UI.toast('Select a garment and one or more shapes drawn over it (Shift-click to add).');
+        let n = 0;
+        for (const sh of shapes) {
+          const pts = Freeform.worldPolygon(sh);
+          const g = gs.length === 1 ? gs[0] : App.garmentUnder(pts);
+          // the shape keeps its own fill (choose its material first), or gets the piece tool's material
+          const own = sh.fill && sh.fill.type && sh.fill.type !== 'none';
+          if (g && App.addPiece(g, pts, own ? { fill: sh.fill, stroke: sh.stroke } : null)) { n++; const pg = App.page(); pg.objects = pg.objects.filter((o) => o.id !== sh.id); }
+        }
+        if (!n) return UI.toast('Those shapes do not overlap a garment.');
+        S.sel = gs.length ? [gs[0].id] : [];
+        App.commit();
+        UI.toast(`Added ${n} material piece${n > 1 ? 's' : ''} to the garment. Change them under Material pieces in the panel.`);
       },
       clearReshape: () => {
         const gs = [...new Set(App.selObjs().map((o) => App.garmentOf(o.id)).filter(Boolean))];
@@ -469,6 +492,13 @@
       h += `<label>Size <input type="range" min="0.5" max="20" step="0.5" value="${App.wearSize(o.kind)}" data-wo="size"><output>${Templates.fmt(App.wearSize(o.kind), S.doc.units)}</output></label>`;
       h += `<label>Strength <input type="range" min="0.1" max="1" step="0.05" value="${o.s}" data-wo="s"></label>`;
       h += `<label class="chk" title="Repeat on the other side"><input type="checkbox" data-wo="sym" ${o.sym ? 'checked' : ''}> Mirror</label>`;
+    } else if (t === 'piece') {
+      const o = S.pieceOpt, cats = [...new Set(Fabrics.materials.map((x) => x.cat))];
+      h += `<select data-po="mat" title="Material">${cats.map((c) => `<optgroup label="${c}">${Fabrics.materials.filter((x) => x.cat === c).map((x) => `<option value="${x.id}" ${x.id === o.mat ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select>`;
+      h += `<input type="color" data-po="color" value="${o.color}" title="Colour">`;
+      h += `<div class="seg"><button data-pomode="over" class="${o.mode !== 'insert' ? 'on' : ''}" title="Sits on top of the cloth, like an appliqué or overlay">On top</button><button data-pomode="insert" class="${o.mode === 'insert' ? 'on' : ''}" title="Replaces the cloth under it, like a lace or mesh insert: sheer materials show through">Set in</button></div>`;
+      h += `<label class="chk" title="Put it on both the front and the back, for example all round a sleeve"><input type="checkbox" data-po="both" ${o.both ? 'checked' : ''}> Front and back</label>`;
+      h += `<label class="chk" title="Repeat it on the other side (the other sleeve)"><input type="checkbox" data-po="sym" ${o.sym ? 'checked' : ''}> Mirror</label>`;
     } else if (t === 'scissors') {
       h += `<label class="chk" title="Mirror every cut across the centre front"><input type="checkbox" data-cs="sym" ${S.cutOpt.sym ? 'checked' : ''}> Mirror both sides</label>`;
       const g = App.selObjs().map((o) => App.garmentOf(o.id)).find(Boolean);
@@ -504,6 +534,7 @@
       }
       if (b.dataset.cmd) UI.cmd(b.dataset.cmd);
       if (b.dataset.wk) { S.wearOpt.kind = b.dataset.wk; buildOptions(); App.renderOverlay(); }
+      if (b.dataset.pomode) { S.pieceOpt.mode = b.dataset.pomode; buildOptions(); }
       if (b.dataset.units) { S.doc.units = b.dataset.units; App.commit(); buildOptions(); }
     });
     ob.addEventListener('input', (e) => {
@@ -514,6 +545,7 @@
         if (out) out.textContent = el.value;
       }
       if (el.dataset.cs) S.cutOpt[el.dataset.cs] = el.checked;
+      if (el.dataset.po) S.pieceOpt[el.dataset.po] = el.type === 'checkbox' ? el.checked : el.value;
       if (el.dataset.wo) {
         const k = el.dataset.wo;
         if (k === 'sym') S.wearOpt.sym = el.checked;
@@ -580,7 +612,47 @@
       <div class="row wrap"><label class="chk"><input type="checkbox" data-showdims ${S.showDims ? 'checked' : ''}> Show on canvas</label>
         <label class="chk" title="Draw the back of the garment next to the front. It follows every change to the front, and the 3D view uses it for the garment's back."><input type="checkbox" data-gback ${G.back ? 'checked' : ''}> Back view</label>
         <button class="mini accent" data-action="g3d">View in 3D</button><button class="mini" data-action="gReset" title="Back to the standard ${esc(G.size)} measurements">Reset</button><button class="mini" data-action="gChart">Size chart</button>${G.cuts && G.cuts.length ? `<button class="mini" data-cmd="clearCuts" title="Put back everything that was cut away">Remove cut-outs (${G.cuts.length})</button>` : `<button class="mini" data-cmd="scissorsTool" title="Cut parts of the garment away (C)">Cut away</button>`}${G.warp && G.warp.length ? `<button class="mini" data-action="gUnwarp" title="Remove the free-form reshaping, keep the measurements">Clear reshaping</button>` : `<button class="mini" data-action="gWarp" title="Pull the garment's shape by hand (W)">Reshape</button>`}</div>`
-    ) + stitchSection(g) + washSection(g);
+    ) + buttonsSection(g) + piecesSection(g) + stitchSection(g) + washSection(g);
+  }
+  /* the garment's buttons: type, finish, size, colour, thread, how many */
+  function buttonsSection(g) {
+    const G = g.garment, B = G.buttons || {};
+    const btns = Templates.buttonsOf(g.children);
+    if (!btns.length && !G.buttons) return '';
+    const cols = Templates.buttonColumns(g.children);
+    const main = cols[0] ? cols[0][0] : btns[0];
+    const size = B.size || Math.round(Math.min(main.rx, main.ry) * G.cm * 20 * (B.type === 'toggle' ? 1 / 0.6 : 1)) || 14;
+    const count = B.count || (cols[0] ? cols[0].length : 0);
+    const opt = (list, cur) => list.map(([v, n]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${n}</option>`).join('');
+    return propsSection(
+      'Buttons',
+      `<div class="btngrid">
+        <label>Type <select data-gb="type">${opt(Templates.BUTTON_TYPES, B.type || 'four')}</select></label>
+        <label>Finish <select data-gb="finish">${opt(Templates.BUTTON_FINISHES, B.finish || 'plastic')}</select></label>
+        <label>Size (mm) <span class="numstep"><button class="mini" data-gbstep="size:-1" title="Smaller">−</button><input type="number" min="6" max="40" step="1" data-gb="size" value="${size}"><button class="mini" data-gbstep="size:1" title="Bigger">+</button></span></label>
+        ${cols.length ? `<label>How many <span class="numstep"><button class="mini" data-gbstep="count:-1" title="Fewer">−</button><input type="number" min="1" max="20" step="1" data-gb="count" value="${count}"><button class="mini" data-gbstep="count:1" title="More">+</button></span>${cols.length > 1 ? ' per row' : ''}</label>` : ''}
+        <label>Colour <input type="color" data-gb="color" value="${B.color || '#ffffff'}"></label>
+        <label>Thread <input type="color" data-gb="thread" value="${B.thread || '#1a1a1a'}" title="Thread colour through the holes"></label>
+      </div>
+      <div class="row wrap">${['#ffffff', '#1a1a1a', '#6b4a2b', '#c9a227', '#b8bcc2', '#f3eee2', '#7a1f2b', '#26385e'].map((c) => `<button class="sw" data-gbcol="${c}" style="background:${c}" title="${esc(Fabrics.colorName(c))}"></button>`).join('')}${G.buttons ? '<button class="mini" data-gbreset title="Back to the pattern\'s own buttons">Reset buttons</button>' : ''}</div>
+      <p class="muted">Size is across the button. ${btns.length} on this garment; the back view has none, and 3D shows them.</p>`
+    );
+  }
+  /* pieces of material set onto the garment */
+  function piecesSection(g) {
+    const P = g.garment.pieces || [];
+    const cats = [...new Set(Fabrics.materials.map((x) => x.cat))];
+    const matSel = (i, cur) => `<select data-pcm="${i}" title="Material">${cur ? '' : '<option value="" selected>Own fill</option>'}${cats.map((c) => `<optgroup label="${c}">${Fabrics.materials.filter((x) => x.cat === c).map((x) => `<option value="${x.id}" ${x.id === cur ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select>`;
+    const rows = P.map((pc, i) => `<div class="pcrow">
+        <div class="pchead"><b>${esc(pc.name)}</b><button class="mini" data-pcx="${i}" title="Remove this piece">Remove</button></div>
+        <div class="pcctl">${matSel(i, pc.mat)}<input type="color" data-pcc="${i}" value="${pc.color || '#f4efe6'}" title="Colour"></div>
+        <div class="pcctl"><div class="seg"><button data-pcmode="${i}:over" class="${pc.mode !== 'insert' ? 'on' : ''}" title="Sits on top of the cloth">On top</button><button data-pcmode="${i}:insert" class="${pc.mode === 'insert' ? 'on' : ''}" title="Replaces the cloth under it: sheer materials show through">Set in</button></div>
+        <select data-pcs="${i}" title="Which side"><option value="front" ${pc.side === 'front' ? 'selected' : ''}>Front</option><option value="back" ${pc.side === 'back' ? 'selected' : ''}>Back</option><option value="both" ${pc.side === 'both' ? 'selected' : ''}>Front and back</option></select>
+        <label class="chk" title="Repeat on the other side"><input type="checkbox" data-pcsym="${i}" ${pc.sym ? 'checked' : ''}> Mirror</label></div>
+      </div>`).join('');
+    return propsSection('Material pieces', `${rows || '<p class="muted">Add lace to a sleeve, a leather yoke, a sheer insert or any panel of another material.</p>'}
+      <div class="row wrap"><button class="mini${P.length ? '' : ' accent'}" data-cmd="pieceTool" title="Draw the piece on the garment (F)">Add a piece…</button></div>
+      ${P.length ? '' : '<p class="muted">Choose Add a piece, pick the material above the canvas, then draw around the area on the garment. Or draw any shape over it, select both and choose Add to garment as material.</p>'}`);
   }
   /* every stitch line on the garment, grouped by name ("Hem stitch", "Pocket stitch"…) */
   function stitchLines(g) {
@@ -705,7 +777,7 @@
     );
     const g = one ? App.garmentOf(o.id) : null;
     if (sel.length > 1 && sel.some((x) => App.garmentOf(x.id)) && sel.some((x) => !App.garmentOf(x.id) && ['path', 'ellipse', 'rect'].includes(x.type)))
-      h += `<section class="ps"><button class="mini accent" data-cmd="cutShape" title="Remove the area of the selected shapes from the garment">Cut shape out of garment</button><p class="muted">The shapes are cut out of the garment${S.cutOpt.sym ? ' and mirrored to the other side' : ''} (change Mirror in the Cut away tool, C).</p></section>`;
+      h += `<section class="ps"><button class="mini accent" data-cmd="pieceShape" title="Make the selected shapes part of the garment, as pieces of material (keeps their fill: choose its material first)">Add to garment as material</button><button class="mini accent" data-cmd="cutShape" title="Remove the area of the selected shapes from the garment">Cut shape out of garment</button><p class="muted">The shapes are cut out of the garment${S.cutOpt.sym ? ' and mirrored to the other side' : ''} (change Mirror in the Cut away tool, C).</p></section>`;
     if (!g && sel.some((x) => x.type === 'path' || x.type === 'group') && !sel.some((x) => App.garmentOf(x.id)))
       h += `<section class="ps"><button class="mini accent" data-cmd="makeGarment" title="Turn a drawn outline into a real garment: measured, graded, in 3D">Make into garment…</button><p class="muted">Drew your own design? Select its outline (and any lines inside it) to turn it into a garment.</p></section>`;
     if (g) h += garmentSection(g);
@@ -820,6 +892,23 @@
         if (commit) App.commit(); else App.render();
         return;
       }
+      if (t.dataset.pcm != null || t.dataset.pcc != null || t.dataset.pcs != null || t.dataset.pcsym != null) {
+        const g = sel[0] && App.garmentOf(sel[0].id);
+        if (!g || !commit) return;
+        if (t.dataset.pcm != null) { if (t.value) App.setPiece(g, +t.dataset.pcm, { mat: t.value }); }
+        else if (t.dataset.pcc != null) App.setPiece(g, +t.dataset.pcc, { color: t.value, mat: (g.garment.pieces[+t.dataset.pcc] || {}).mat || 'lace' });
+        else if (t.dataset.pcs != null) App.setPiece(g, +t.dataset.pcs, { side: t.value });
+        else App.setPiece(g, +t.dataset.pcsym, { sym: t.checked });
+        App.commit();
+        return;
+      }
+      if (t.dataset.gb) {
+        const g = sel[0] && App.garmentOf(sel[0].id);
+        if (!g || !commit) return;
+        const k = t.dataset.gb, v = ['size', 'count'].includes(k) ? Math.max(1, +t.value || 1) : t.value;
+        App.setButtons(g, { [k]: v });
+        return App.commit();
+      }
       if (t.hasAttribute('data-gback')) {
         const g = sel[0] && App.garmentOf(sel[0].id);
         if (g && commit) { g.garment.back = t.checked; App.syncBack(g); App.commit(); }
@@ -930,6 +1019,16 @@
       if (b.dataset.action === 'gChart' && g0) return sizeChartDialog(g0);
       if (b.dataset.action === 'g3d' && g0) return Fitting.open(g0.id);
       if (b.dataset.action === 'gUnwarp' && g0) { App.clearReshape(g0); return App.commit(); }
+      if (b.dataset.gbstep && g0) {
+        const [k, d] = b.dataset.gbstep.split(':');
+        const inp = b.parentElement.querySelector('input');
+        App.setButtons(g0, { [k]: Math.max(1, (+inp.value || 1) + +d) });
+        return App.commit();
+      }
+      if (b.dataset.gbcol && g0) { App.setButtons(g0, { color: b.dataset.gbcol }); return App.commit(); }
+      if (b.dataset.gbreset != null && g0) { delete g0.garment.buttons; App.regenGarment(g0); return App.commit(); }
+      if (b.dataset.pcx != null && g0) { App.removePiece(g0, +b.dataset.pcx); return App.commit(); }
+      if (b.dataset.pcmode && g0) { const [i, m] = b.dataset.pcmode.split(':'); App.setPiece(g0, +i, { mode: m }); return App.commit(); }
       if (b.dataset.action === 'gWarp') return UI.setTool('reshape');
       if (b.dataset.matsw) { panelState.mat.color = b.dataset.matsw; return applyMat(); }
       if (b.dataset.action === 'applyMat') return applyMat();
@@ -1719,7 +1818,7 @@
       if (e.shiftKey && lower === 'h') return UI.cmd('flipH');
       if (e.shiftKey && lower === 'v') return UI.cmd('flipV');
       if (k === '?') return shortcutsDialog();
-      const toolKeys = { u: 'ruler', v: 'select', a: 'direct', w: 'reshape', c: 'scissors', d: 'distress', p: 'pen', b: 'brush', r: 'rect', e: 'ellipse', l: 'line', t: 'text', k: 'bucket', i: 'eyedropper', h: 'hand', z: 'zoom' };
+      const toolKeys = { f: 'piece', u: 'ruler', v: 'select', a: 'direct', w: 'reshape', c: 'scissors', d: 'distress', p: 'pen', b: 'brush', r: 'rect', e: 'ellipse', l: 'line', t: 'text', k: 'bucket', i: 'eyedropper', h: 'hand', z: 'zoom' };
       if (toolKeys[lower] && !e.altKey) return UI.setTool(toolKeys[lower]);
       if (lower === 'm') return UI.cmd('symmetry');
       if (lower === 'x') {

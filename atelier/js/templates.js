@@ -593,11 +593,13 @@
     const r = tpl.gen(p, A.clone(Object.assign({}, tpl.o, { buttonsTo: p.buttonsTo || tpl.o.buttonsTo, lapelY: p.lapelY })));
     if (shape) {
       if (shape.plain) r.kids = r.kids.filter((k) => k.role === 'body');
+      if (shape.buttons) T.styleButtons(r.kids, shape.buttons);
       const F0 = T.frame(r.kids);
       if (shape.morph) T.morphKids(r.kids, shape.morph, F0);
       if (shape.extras) for (const x of shape.extras) r.kids.push(T.denorm(A.clone(x), F0));
       const Fm = T.frame(r.kids);
       if (shape.warp && shape.warp.length) T.warpKids(r.kids, shape.warp);
+      if (shape.pieces && shape.pieces.length) r.kids.push(...T.pieceKids(shape.pieces, shape.warp || [], Fm));
       const wsh = shape.wash;
       if (wsh && (wsh.fade > 0 || wsh.acid > 0 || wsh.grime > 0)) r.kids.push(T.washKid(r.kids, wsh));
       if (shape.wear && shape.wear.length) r.kids.push(...T.wearKids(shape.wear, shape.warp || [], Fm));
@@ -694,6 +696,97 @@
     }
     return out;
   };
+  /* buttons: size (mm across), colour, type, finish, thread colour and how many down each fastening.
+     Kids are in cm here; the template's main button is 14 mm, others scale with it. */
+  T.BUTTON_TYPES = [['four', '4-hole'], ['two', '2-hole'], ['shank', 'Shank'], ['jeans', 'Jeans tack'], ['snap', 'Snap'], ['covered', 'Fabric-covered'], ['toggle', 'Toggle']];
+  T.BUTTON_FINISHES = [['plastic', 'Plastic / resin'], ['metal', 'Metal'], ['pearl', 'Mother of pearl'], ['horn', 'Horn'], ['wood', 'Wood'], ['fabric', 'Fabric']];
+  const shade = (hex, k) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+    if (!m) return INK;
+    const n = parseInt(m[1], 16), f = (v) => Math.max(0, Math.min(255, Math.round(v * k)));
+    return '#' + [f(n >> 16), f((n >> 8) & 255), f(n & 255)].map((v) => v.toString(16).padStart(2, '0')).join('');
+  };
+  T.buttonsOf = (kids) => kids.filter((k) => k.type === 'ellipse' && k.name === 'Button');
+  /* fastening columns: buttons sharing an x (centre front, double-breasted rows), top to bottom */
+  T.buttonColumns = (kids) => {
+    const cols = new Map();
+    for (const b of T.buttonsOf(kids)) { const k = Math.round(b.cx * 2) / 2; if (!cols.has(k)) cols.set(k, []); cols.get(k).push(b); }
+    return [...cols.values()].filter((c) => c.length >= 2).map((c) => c.sort((a, b) => a.cy - b.cy));
+  };
+  T.styleButtons = (kids, B) => {
+    if (B.count > 0) {
+      for (const col of T.buttonColumns(kids)) {
+        const y0 = col[0].cy, y1 = col[col.length - 1].cy, n = Math.round(B.count);
+        const tmpl = col[0];
+        col.forEach((b) => kids.splice(kids.indexOf(b), 1));
+        for (let i = 0; i < n; i++) kids.push(Object.assign(A.clone(tmpl), { id: A.uid(), cy: n === 1 ? y0 : y0 + ((y1 - y0) * i) / (n - 1) }));
+      }
+    }
+    const k = B.size ? B.size / 10 / 2 / 0.7 : 1;
+    for (const b of T.buttonsOf(kids)) {
+      const r = b.rx * k;
+      const color = B.color || '#ffffff';
+      b.rx = B.type === 'toggle' ? r * 2.3 : r;
+      b.ry = B.type === 'toggle' ? r * 0.6 : r;
+      b.fill = { type: 'solid', color };
+      b.stroke = { color: shade(color, color.toLowerCase() === '#ffffff' ? 0.1 : 0.55), width: 1, dash: 'solid' };
+      b.btn = { type: B.type || 'four', finish: B.finish || 'plastic', thread: B.thread || '' };
+    }
+  };
+  /* the details drawn on a button (holes, thread, shank ring, sheen), in its own coordinates */
+  T.buttonDetail = (o) => {
+    const { cx, cy } = o, r = Math.min(o.rx, o.ry), R = Math.max(o.rx, o.ry), b = o.btn || {};
+    const dark = shade((o.fill && o.fill.color) || '#ffffff', 0.35);
+    const hole = (x, y) => `<circle cx="${x}" cy="${y}" r="${r * 0.13}" fill="${dark}"/>`;
+    const th = b.thread ? ` stroke="${b.thread}" stroke-width="${r * 0.09}" stroke-linecap="round"` : '';
+    let s = '';
+    if (b.type === 'four') {
+      const q = r * 0.28;
+      s += hole(cx - q, cy - q) + hole(cx + q, cy - q) + hole(cx - q, cy + q) + hole(cx + q, cy + q);
+      if (th) s += `<path d="M${cx - q} ${cy - q}L${cx + q} ${cy + q}M${cx + q} ${cy - q}L${cx - q} ${cy + q}"${th}/>`;
+      s += `<circle cx="${cx}" cy="${cy}" r="${r * 0.72}" fill="none" stroke="${dark}" stroke-opacity=".35" stroke-width="${r * 0.06}"/>`;
+    } else if (b.type === 'two') {
+      const q = r * 0.26;
+      s += hole(cx - q, cy) + hole(cx + q, cy);
+      if (th) s += `<path d="M${cx - q} ${cy}L${cx + q} ${cy}"${th}/>`;
+      s += `<circle cx="${cx}" cy="${cy}" r="${r * 0.72}" fill="none" stroke="${dark}" stroke-opacity=".35" stroke-width="${r * 0.06}"/>`;
+    } else if (b.type === 'shank') {
+      s += `<circle cx="${cx}" cy="${cy}" r="${r * 0.62}" fill="none" stroke="${dark}" stroke-opacity=".5" stroke-width="${r * 0.08}"/>`;
+    } else if (b.type === 'jeans') {
+      s += `<circle cx="${cx}" cy="${cy}" r="${r * 0.7}" fill="none" stroke="${dark}" stroke-opacity=".6" stroke-width="${r * 0.1}"/><circle cx="${cx}" cy="${cy}" r="${r * 0.25}" fill="${dark}" fill-opacity=".55"/>`;
+    } else if (b.type === 'snap') {
+      s += `<circle cx="${cx}" cy="${cy}" r="${r * 0.55}" fill="none" stroke="${dark}" stroke-opacity=".6" stroke-width="${r * 0.1}"/><circle cx="${cx}" cy="${cy}" r="${r * 0.18}" fill="${dark}" fill-opacity=".6"/>`;
+    } else if (b.type === 'covered') {
+      s += `<circle cx="${cx}" cy="${cy}" r="${r * 0.86}" fill="none" stroke="${dark}" stroke-opacity=".3" stroke-width="${r * 0.05}" stroke-dasharray="${r * 0.12} ${r * 0.1}"/>`;
+    } else if (b.type === 'toggle') {
+      // a wooden or horn toggle on a cord loop
+      s += `<path d="M${cx - R * 0.15} ${cy - r}c${-R * 0.1} ${-r * 1.4} ${R * 0.4} ${-r * 1.4} ${R * 0.3} 0" fill="none" stroke="${b.thread || dark}" stroke-width="${r * 0.22}" stroke-linecap="round"/>`;
+      s += `<path d="M${cx - R * 0.75} ${cy}h${R * 1.5}" stroke="${dark}" stroke-opacity=".3" stroke-width="${r * 0.12}"/>`;
+    }
+    if (b.finish === 'metal' || b.finish === 'pearl') s += `<ellipse cx="${cx - o.rx * 0.32}" cy="${cy - o.ry * 0.32}" rx="${o.rx * 0.42}" ry="${o.ry * 0.3}" fill="#fff" fill-opacity="${b.finish === 'metal' ? 0.45 : 0.35}" transform="rotate(-30 ${cx - o.rx * 0.32} ${cy - o.ry * 0.32})"/>`;
+    if (b.finish === 'pearl') s += `<ellipse cx="${cx + o.rx * 0.25}" cy="${cy + o.ry * 0.3}" rx="${o.rx * 0.35}" ry="${o.ry * 0.22}" fill="#cfe9ff" fill-opacity=".25"/>`;
+    if (b.finish === 'wood') s += `<path d="M${cx - o.rx * 0.8} ${cy - o.ry * 0.3}q${o.rx * 0.8} ${o.ry * 0.25} ${o.rx * 1.6} 0M${cx - o.rx * 0.75} ${cy + o.ry * 0.35}q${o.rx * 0.75} ${-o.ry * 0.2} ${o.rx * 1.5} 0" fill="none" stroke="${dark}" stroke-opacity=".3" stroke-width="${r * 0.05}"/>`;
+    if (b.finish === 'horn') s += `<ellipse cx="${cx + o.rx * 0.2}" cy="${cy - o.ry * 0.1}" rx="${o.rx * 0.5}" ry="${o.ry * 0.35}" fill="${dark}" fill-opacity=".18"/>`;
+    return s;
+  };
+  /* material pieces (lace on a sleeve, a leather yoke, a sheer insert…): closed shapes in frame
+     units, with their own fill. "over" sits on the cloth; "insert" replaces the cloth under it.
+     side: 'front', 'back' or 'both' (a sleeve is seen from both sides). */
+  T.pieceKids = (pieces, warp, F) => {
+    const out = [];
+    pieces.forEach((pc, i) => {
+      const later = warp.slice(pc.after || 0).map((w) => T.placePull(w, F));
+      const pts = pc.pts.map(([u, v]) => {
+        let q = unF(F, u, v);
+        for (const op of later) { const d = T.pullAt(op, q.x, q.y); q = { x: q.x + d.x, y: q.y + d.y }; }
+        return q;
+      });
+      const mk = (P) => A.newObj('path', { name: pc.name || 'Material piece', role: 'piece', closed: true, nodes: P, fill: A.clone(pc.fill), stroke: A.clone(pc.stroke || { color: INK, width: 1, dash: 'solid' }), piece: { i, mode: pc.mode || 'over', side: pc.side || 'front' } });
+      out.push(mk(pts));
+      if (pc.sym) out.push(mk(pts.map((q) => ({ x: -q.x, y: q.y })).reverse()));
+    });
+    return out;
+  };
   /* distressing: strokes and stamps in frame units → "wear" pieces (see Distress). The first n nodes are
      the stroke, the last marks one brush radius, so the piece scales and moves like any other. */
   const wearPiece = (name, pts, rcm, wear) =>
@@ -778,11 +871,12 @@
     const front = kids.filter((c) => c.role !== 'back');
     const keep = front.filter((c) => {
       if (c.role === 'body' || c.role === 'cut') return true;
+      if (c.role === 'piece') return !!c.piece && (c.piece.side === 'back' || c.piece.side === 'both');
       if (c.role === 'wear') return !!c.wear && (c.wear.kind === 'wash' || c.wear.kind === 'holering' || c.wear.side === 'back');
       return !FRONT_ONLY.test(c.name || '');
     });
     const out = T.scaleObjs(A.clone(keep), G.cm); // to cm
-    out.forEach((c) => { if (c.role === 'wear' && c.wear) delete c.wear.side; });
+    out.forEach((c) => { if (c.role === 'wear' && c.wear) delete c.wear.side; if (c.role === 'piece' && c.piece) c.piece.side = 'both'; });
     const bd = out.find((c) => c.role === 'body');
     if (!bd) return T.scaleObjs(out, k);
     const at = (name) => (G.idx && G.idx[name] != null && bd.nodes[G.idx[name]]) || null;

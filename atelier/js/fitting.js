@@ -465,7 +465,7 @@
     const pxPerCm = Math.min(14, 2048 / ((P.bounds.maxx - P.bounds.minx) || 1), 2048 / ((P.bounds.maxy - P.bounds.miny) || 1));
     const W = Math.max(64, Math.round((P.bounds.maxx - P.bounds.minx) * pxPerCm)), H = Math.max(64, Math.round((P.bounds.maxy - P.bounds.miny) * pxPerCm));
     // front: the flat and its front effects; back: the plain body, washes and effects painted on the back
-    const back = (c) => c.role === 'wear' && c.wear && c.wear.side === 'back';
+    const back = (c) => (c.role === 'wear' && c.wear && c.wear.side === 'back') || (c.role === 'piece' && c.piece && c.piece.side === 'back');
     // front: the flat and its front effects; back: the garment's back view (back neck, back pockets,
     // yoke, effects painted on the back), so front and back are one garment in 3D
     const kids = front ? g.children.filter((c) => !back(c) && c.role !== 'back') : Templates.backKids(g.children, g.garment).filter((c) => c.role !== 'cut');
