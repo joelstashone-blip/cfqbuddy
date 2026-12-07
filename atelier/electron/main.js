@@ -103,6 +103,7 @@ function buildMenu() {
         { label: 'Add Ruler Scale Bar', click: send('scaleBar') },
         { label: 'Export…', accelerator: 'CmdOrCtrl+E', click: send('export') },
         { label: 'Tech Pack…', accelerator: 'Shift+CmdOrCtrl+T', click: send('techpack') },
+        { label: 'Sewing Pattern…', click: send('sewingPattern') },
         { label: 'Switch 2D / 3D', accelerator: 'Shift+CmdOrCtrl+F', click: send('fitting') },
         { label: 'Custom Figure from Measurements…', click: send('figure') },
         { type: 'separator' },

@@ -39,7 +39,7 @@ hr{border:0;border-top:2px solid var(--line);margin:48px 0}
 <li><a href="#7-choose-fabric-and-colour">7. Choose fabric and colour</a></li>
 <li><a href="#8-draw-your-own-garment">8. Draw your own garment</a></li>
 <li><a href="#9-reshape-cut-away-and-distress">9. Reshape, cut away and distress</a></li>
-<li><a href="#10-stitches-and-lines">10. Stitches and lines</a></li>
+<li><a href="#10-buttons-material-pieces-and-stitches">10. Buttons, material pieces and stitches</a></li>
 <li><a href="#11-the-3d-viewer">11. The 3D viewer</a></li>
 <li><a href="#12-garment-photos-to-scale">12. Garment photos to scale</a></li>
 <li><a href="#13-figures-and-croquis">13. Figures and croquis</a></li>
@@ -204,6 +204,7 @@ hr{border:0;border-top:2px solid var(--line);margin:48px 0}
 <li><strong>Size</strong> regrades it, and <strong>cm / in</strong> switches units.</li>
 <li><strong>Measurements (points of measure):</strong> chest width, body length, shoulder, neck, sleeve length and opening, waist, hips, hem, rise, inseam and more. Type a new value and press Return; the drawing redraws to match. Greyed-out measurements follow from the others.</li>
 <li><strong>Real size</strong> shows how big the garment is in real life.</li>
+<li><strong>Live sizes while you drag:</strong> when you drag a point with <strong>Direct selection (A)</strong>, pull with <strong>Reshape (W)</strong> or drag a corner to scale, a small label next to the pointer shows the real sizes as they change, such as "Hem width 53.6 cm +3.8". For a shape such as a pocket it shows its width × height in cm.</li>
 <li><strong>Show on canvas</strong> turns the measurement labels on the page on or off (or use <strong>Measurements</strong> in the options bar, or <strong>⇧M</strong>).</li>
 <li><strong>Back view</strong> shows or hides the back of the garment next to the front. Tick it on designs made before back views existed to give them one.</li>
 <li><strong>View in 3D</strong> opens it in the 3D viewer.</li>
@@ -350,7 +351,36 @@ hr{border:0;border-top:2px solid var(--line);margin:48px 0}
 <li><strong>Whole-garment washes</strong> are in <strong>Properties › Wash &amp; wear</strong>: <strong>Faded</strong>, <strong>Acid wash</strong> and <strong>Vintage grime</strong> sliders. Leave them at zero if you only want effects on certain areas.</li>
 <li><strong>Remove distressing</strong> takes all of it off, holes included.</li>
 </ul>
-<h2 id="10-stitches-and-lines">10. Stitches and lines</h2>
+<h2 id="10-buttons-material-pieces-and-stitches">10. Buttons, material pieces and stitches</h2>
+<h3 id="buttons">Buttons</h3>
+<p>Select a garment that has buttons (shirts, polos, blazers, trench coats, cardigans, jeans). In <strong>Properties</strong>, find the <strong>Buttons</strong> section:</p>
+<ul>
+<li><strong>Type:</strong> 4-hole, 2-hole, shank, jeans tack, snap, fabric-covered or toggle.</li>
+<li><strong>Finish:</strong> plastic, metal, mother of pearl, horn, wood or fabric-covered. The finish changes how the button looks.</li>
+<li><strong>Size (mm):</strong> how big each button is across. Use <strong>−</strong> and <strong>+</strong>, or type a number.</li>
+<li><strong>How many:</strong> the number of buttons down the front (or in each row, on a double-breasted coat). They're spaced evenly.</li>
+<li><strong>Colour</strong> and <strong>Thread:</strong> the button's colour and the thread through its holes. The round swatches are quick colours: white, black, brown, gold, silver, cream, burgundy and navy.</li>
+<li><strong>Reset buttons</strong> goes back to the pattern's own buttons.</li>
+</ul>
+<p>Your buttons stay when you change the size or measurements, and the 3D view shows them.</p>
+<h3 id="material-pieces-lace-leather-sheer-inserts">Material pieces: lace, leather, sheer inserts</h3>
+<p>You can add a piece of another material onto a garment, for example lace on the sleeve of a dress shirt, a leather yoke or a sheer mesh panel.</p>
+<p><strong>Draw it on:</strong></p>
+<ol>
+<li>Select the garment and choose <strong>Add a piece…</strong> in <strong>Properties › Material pieces</strong>, or press <strong>F</strong> for the <strong>Material piece</strong> tool.</li>
+<li>In the options bar above the canvas, pick:<ul>
+<li>the <strong>material</strong> (lace, organza, leather, mesh and every other material);</li>
+<li>the <strong>colour</strong>;</li>
+<li><strong>On top</strong> (sits over the cloth, like an appliqué) or <strong>Set in</strong> (replaces the cloth under it, like a lace insert: sheer materials let the skin show through);</li>
+<li><strong>Front and back</strong> to put it on both, for example all round a sleeve;</li>
+<li><strong>Mirror</strong> to repeat it on the other side, such as the other sleeve.</li>
+</ul>
+</li>
+<li>Draw around the area on the garment. The piece is clipped to the garment's edge.</li>
+</ol>
+<p><strong>Or use a shape you drew:</strong> draw any shape over the garment, select the shape and the garment, and choose <strong>Add to garment as material</strong> (in Properties or the <strong>Object</strong> menu). The shape keeps its fill, so give it a fabric first if you like.</p>
+<p>Every piece is listed in <strong>Properties › Material pieces</strong>, where you can change its material, colour, On top / Set in, which side it's on (front, back or both) and Mirror, or <strong>Remove</strong> it. Pieces follow the garment through sizes, measurement and material changes, the back view and 3D.</p>
+<h3 id="stitching">Stitching</h3>
 <p><strong>Change a garment's stitching.</strong> Select the garment. In <strong>Properties</strong>, find the <strong>Stitching</strong> section:</p>
 <ul>
 <li><strong>All stitching</strong> changes every stitch line on the garment at once: pick the stitch type from the menu (topstitch, twin needle, triple needle, chain stitch, coverstitch, zigzag, saddle stitch and more), and click the colour square for the thread colour.</li>
@@ -359,7 +389,7 @@ hr{border:0;border-top:2px solid var(--line);margin:48px 0}
 </ul>
 <p>Any line can be a stitch. Select it, then pick a type in <strong>Properties › Stroke</strong>: solid, dashed, topstitch, twin needle, zigzag, overlock, cover stitch, blanket stitch and more. A preview and a short description appear under the menu. Set the <strong>Width</strong> for thicker or finer stitching.</p>
 <h2 id="11-the-3d-viewer">11. The 3D viewer</h2>
-<p>Open it with <strong>⇧⌘F</strong>, <strong>View in 3D</strong> on a selected garment, or <strong>3D view</strong> in the top bar. Garments are cut from your flats, sewn, and draped in their real fabric around an invisible body, so you see the clothes on their own.</p>
+<p>Open it with <strong>⇧⌘F</strong>, <strong>View in 3D</strong> on a selected garment, or <strong>3D view</strong> in the top bar. Garments are cut from your flats into front and back pattern pieces, sewn together along their seams, and draped in their real fabric on an avatar built from body measurements. This is how professional 3D garment programs such as CLO 3D and Marvelous Designer work.</p>
 <p><strong>Switching between 2D and 3D.</strong> Press <strong>⇧⌘F</strong> again, or click <strong>← 2D</strong> at the top left of the 3D view, to go back to your flat drawing. Nothing is lost either way:</p>
 <ul>
 <li>Every change made in 3D is already in your design, and the flat on the page shows it.</li>
@@ -367,41 +397,86 @@ hr{border:0;border-top:2px solid var(--line);margin:48px 0}
 <li>If you changed a worn garment in 2D (its measurements, material, cut-outs, distressing), the 3D view drapes it again when you come back. With <strong>Show previous shape</strong> ticked, the old shape stays as a pink outline so you can compare.</li>
 <li>A garment you select in 2D before switching is put on in 3D for you.</li>
 </ul>
-<p><strong>Moving around:</strong></p>
+<h3 id="the-workspace">The workspace</h3>
+<p>The 3D viewer is laid out like CLO 3D, in three parts:</p>
+<ul>
+<li>the <strong>3D Garment</strong> window on the left, with the avatar wearing your garments;</li>
+<li>the <strong>2D Pattern</strong> window in the middle, with the garment's front and back pattern pieces;</li>
+<li>the <strong>Object Browser</strong> on the right, with five tabs: <strong>Garment</strong>, <strong>Fabric</strong>, <strong>Avatar</strong>, <strong>Fit</strong> and <strong>Render</strong>.</li>
+</ul>
+<p>Change something in either window and the other one follows.</p>
+<p><strong>Moving around in 3D:</strong></p>
 <ul>
 <li>drag the background to turn;</li>
-<li>scroll or pinch to zoom, or use the <strong>−</strong>, <strong>+</strong> and <strong>Fit</strong> buttons at the bottom right (<strong>Fit</strong> frames the garments again);</li>
+<li>scroll or pinch to zoom;</li>
+<li>use <strong>Front</strong>, <strong>¾</strong>, <strong>Side</strong> and <strong>Back</strong> at the bottom of the 3D window for the camera angles;</li>
+<li>use <strong>−</strong>, <strong>+</strong> and <strong>Fit</strong> to zoom (<strong>Fit</strong> frames the garments again);</li>
 <li>click a garment to pick it for editing.</li>
 </ul>
-<p>The <strong>side panel</strong>, from top to bottom:</p>
+<p><strong>The 3D Garment toolbar:</strong></p>
 <ul>
-<li><strong>Size:</strong> the invisible body's figure (woman, man, non-binary, child) and size, plus <strong>Body measurements</strong> to enter exact ones.</li>
+<li><strong>Simulate</strong> (or press <strong>Space</strong>): the cloth keeps moving like real fabric while it's on, so you can pull it around and watch it fall. Press Space again to stop it and freeze the drape.</li>
+<li><strong>Turn:</strong> the normal mode. Drag to turn the view.</li>
+<li><strong>Pull:</strong> drag the garment and the cloth moves like real fabric, then settles again when you let go. Use it to lift a hem, push a sleeve up or arrange the folds. <strong>Hold Shift as you let go</strong> to pin the cloth where you dropped it.</li>
+<li><strong>Pin:</strong> click the garment to put in a pin that holds the cloth there; click a pin to take it out. <strong>Clear pins</strong> takes them all out. Pins arrange the look for images and videos. They aren't saved with the design and are cleared when the garment drapes again.</li>
+<li><strong>Fit map</strong>, <strong>Avatar</strong> (show or hide it) and <strong>Seams</strong> (show the seams on the 3D garment in the pattern's colours).</li>
+<li><strong>Pattern:</strong> shows or hides the 2D Pattern window.</li>
+</ul>
+<h3 id="the-2d-pattern-window">The 2D Pattern window</h3>
+<ul>
+<li>Each garment is cut as a <strong>Front</strong> and a <strong>Back</strong> piece. The back has a higher neckline.</li>
+<li><strong>Drag a pattern point to change the shape</strong>, as you would in CLO 3D. The yellow squares are the key points (neck, shoulder, underarm, waist, hem…); the small white dots shape the curves between them. Front and back move together, and both sides stay the same. While you drag, a label shows what changes (for example <em>Chest width 54 cm (+6 cm)</em>). When you let go, the garment drapes again in 3D and the measurements in the Garment tab update. <strong>Reset pattern points</strong> in the Garment tab puts the points back.</li>
+<li>The <strong>seams are numbered and coloured</strong>. An edge on the front with the same number and colour as one on the back is sewn to it (1 shoulder, 2 top of sleeve, 3 underarm, 4 side seam, for example). The dashed <strong>sewing lines</strong> between the pieces join each pair of edges that are sewn together.</li>
+<li><strong>Hover a piece</strong> to light it up on the 3D garment; click the garment in 3D to find its piece.</li>
+<li>Scroll to zoom and drag the background to move around.</li>
+<li>The pieces show the <strong>stitching line</strong> (dashed), the <strong>cutting line</strong> with seam allowance, <strong>notches</strong> (two on the back, as on paper patterns), the <strong>grainline</strong> and the <strong>centre line</strong>.</li>
+<li><strong>Seam lengths</strong> at the bottom gives each seam's length on the front and the back, with a ✓ when they match.</li>
+</ul>
+<p>The toolbar above it: <strong>Edit points</strong> (show or hide the draggable points), <strong>Sewing lines</strong>, <strong>Fit to window</strong> and <strong>Print</strong> (chapter 14).</p>
+<h3 id="the-object-browser">The Object Browser</h3>
+<p><strong>Garment tab</strong></p>
+<ul>
 <li><strong>Wear:</strong> tick the garments to put on. Several layer in dressing order, for example a shirt under a jacket.</li>
-<li><strong>Edit garment:</strong> the picked garment (choose from the list if several are worn):<ul>
+<li><strong>Property editor:</strong> the picked garment (choose from the list if several are worn):<ul>
 <li><strong>Women / Men / Unisex</strong> and <strong>Size</strong>;</li>
 <li>each measurement, with <strong>−</strong> and <strong>+</strong>;</li>
-<li><strong>material</strong> and <strong>colour</strong>;</li>
+<li><strong>Reset pattern points</strong>, if you've dragged any;</li>
 <li><strong>Distress brush:</strong> paint any effect onto the garment, including its <strong>back</strong>. Pick the effect, size, strength and Mirror. <strong>Faded</strong>, <strong>Acid wash</strong> and <strong>Vintage grime</strong> are the whole-garment washes. <strong>Remove distressing</strong> clears them;</li>
 <li><strong>Reshape brush:</strong> drag on the garment to pull its shape, with a live preview. <strong>Mirror both sides</strong> and <strong>Clear reshaping</strong> work as in chapter 9. <strong>Remove cut-outs</strong> appears if the garment has cuts;</li>
-<li><strong>Undo</strong>, <strong>Redo</strong> (⌘Z, ⇧⌘Z) and <strong>Reset</strong>.
-Every change updates your design on the page too.</li>
+<li><strong>Undo</strong>, <strong>Redo</strong> (⌘Z, ⇧⌘Z) and <strong>Reset</strong>.</li>
 </ul>
 </li>
-<li><strong>Pink handles</strong> on the garment: drag the <strong>hem</strong> for length (or inseam), the <strong>cuff</strong> for sleeve length, and the <strong>side</strong> for width.</li>
-<li><strong>Fit:</strong> ease at chest, waist and hips for each garment, from too tight to loose.</li>
-<li><strong>View:</strong><ul>
-<li><strong>Front, ¾, Side, Back</strong> camera angles;</li>
-<li><strong>Turntable</strong> spins the view;</li>
-<li><strong>Fit map</strong> colours the cloth from loose to tight;</li>
+</ul>
+<p>Every change updates your design on the page too.</p>
+<ul>
+<li><strong>Pink handles</strong> on the 3D garment: drag the <strong>hem</strong> for length (or inseam), the <strong>cuff</strong> for sleeve length, and the <strong>side</strong> for width.</li>
+</ul>
+<p><strong>Fabric tab:</strong> the garment's material and colour, and its <strong>Physical property</strong>, which sets how the cloth behaves:</p>
+<ul>
+<li><strong>Stretch:</strong> how much it gives when pulled (woven cotton barely stretches, jersey and rib a lot).</li>
+<li><strong>Stiffness:</strong> how much it resists folding (chiffon falls in soft folds, denim and leather stand away from the body).</li>
+<li><strong>Weight</strong> in g/m²: heavier fabric hangs straighter.</li>
+<li><strong>Thickness</strong> in mm: thick fabric sits further from the body and from the layers under it.</li>
+</ul>
+<p>Pick a ready-made fabric from the list (chiffon, silk, jersey, rib, poplin, linen, crepe, denim, canvas, wool coating, leather, neoprene, puffer) or move the sliders. The garment drapes again as you change them. Your settings are saved with the design. <strong>Use the material's own</strong> goes back to the physics of the chosen material.</p>
+<p><strong>Avatar tab</strong></p>
+<ul>
+<li><strong>Avatar:</strong> <strong>Mannequin</strong> (a smooth dress form), <strong>Skin tone</strong> (uses the skin colour of your custom figure) or <strong>Hidden</strong> to see the garments on their own.</li>
+<li><strong>Pose:</strong> <strong>Down</strong>, <strong>Relaxed</strong>, <strong>A-pose</strong> (arms out at an angle, the usual fitting pose in 3D programs) or <strong>Out</strong>. The garments drape again on the new pose.</li>
+<li><strong>Size:</strong> the avatar's figure (woman, man, non-binary, child) and size, plus <strong>Body measurements</strong> to enter exact ones.</li>
+</ul>
+<p><strong>Fit tab</strong></p>
+<ul>
+<li>The ease at chest, waist and hips for each garment, from too tight to loose.</li>
+<li><strong>Show fit map</strong> colours the cloth. <strong>Strain</strong> shows loose (blue) to tight (red). <strong>Contact points</strong> shows where the garment rests on the body (red), nearly touches (orange) or hangs free (light blue).</li>
 <li><strong>Show previous shape</strong> shows the shape before your last change as a pink outline.</li>
 </ul>
-</li>
-<li><strong>Use it:</strong><ul>
-<li><strong>Drape again</strong> re-runs the drape;</li>
-<li><strong>Add image to page</strong> puts the 3D view on your page;</li>
-<li><strong>Download image</strong> saves it as a PNG.</li>
-</ul>
-</li>
+<p><strong>Render tab</strong></p>
+<ul>
+<li><strong>Turntable</strong> spins the view, and <strong>Show seams</strong> shows the seams on the garment.</li>
+<li><strong>Render image</strong> saves the 3D view as a PNG; <strong>Add image to page</strong> puts it on your page.</li>
+<li><strong>Turntable video</strong> records the garments turning all the way round (6 seconds) and saves it as an MP4 video, ready to share.</li>
+<li><strong>Print pattern…</strong> prints the sewing pattern (chapter 14); <strong>Drape again</strong> re-runs the drape.</li>
 </ul>
 <h2 id="12-garment-photos-to-scale">12. Garment photos to scale</h2>
 <ol>
@@ -430,6 +505,21 @@ Every change updates your design on the page too.</li>
 <li><strong>Fill from garment</strong> copies in the selected garment's details and its <strong>points of measure</strong> table.</li>
 <li><strong>+ Add measurement</strong> adds a row.</li>
 <li><strong>Download PNG</strong> or <strong>Download PDF</strong> saves the sheet; <strong>Done</strong> closes it.</li>
+</ul>
+<h3 id="sewing-patterns-print-and-sew-the-real-garment">Sewing patterns: print and sew the real garment</h3>
+<p>Select a garment and click <strong>Sewing pattern</strong> in <strong>Properties › Garment &amp; measurements</strong> (or <strong>File › Sewing pattern…</strong>, or <strong>Print pattern…</strong> in the 3D view). The window shows the pattern pieces and the seam list.</p>
+<ul>
+<li><strong>Paper:</strong> A4 or US Letter.</li>
+<li><strong>Add seam allowance:</strong> 1 cm on seams and 2.5 cm on hems, outside the stitching line. Untick for the bare stitching line.</li>
+<li><strong>Half pieces, cut on the fold:</strong> pieces that are the same on both sides are drawn as a half, to lay on the fold of the fabric. Shirts and jackets get a centre-front opening (cut 2), and trousers a centre seam (cut 2).</li>
+<li><strong>Print at home (PDF):</strong> the pattern split over pages. The first page has instructions, a <strong>5 cm test square</strong> and a map of how the pages fit together. Each page has a frame and its grid letter and number (A1, A2, B1…) and names the pages on each side.<ol>
+<li>Print at <strong>100% / Actual size</strong>, never "Fit to page".</li>
+<li>Measure the test square: it must be exactly 5 cm.</li>
+<li>Trim the pages along their frames and tape them together.</li>
+<li>Cut along the solid line; sew along the dashed line, matching the coloured, numbered seams and the notches.</li>
+</ol>
+</li>
+<li><strong>Full-size SVG:</strong> one sheet at real size, for a print shop or a plotter.</li>
 </ul>
 <h2 id="15-export">15. Export</h2>
 <p>Press <strong>⌘E</strong> or <strong>Export</strong>. Choose:</p>
@@ -477,6 +567,12 @@ Every change updates your design on the page too.</li>
 <td>C</td>
 <td>Draw around part of a garment to remove it (chapter 9).</td>
 <td>Mirror both sides, Remove cut-outs</td>
+</tr>
+<tr>
+<td><strong>Material piece</strong></td>
+<td>F</td>
+<td>Draw around part of a garment to add a piece of lace, leather or any material there (chapter 10).</td>
+<td>Material, Colour, On top / Set in, Front and back, Mirror</td>
 </tr>
 <tr>
 <td><strong>Distress</strong></td>
@@ -584,6 +680,8 @@ Every change updates your design on the page too.</li>
 </ul>
 </li>
 <li><strong>Garment &amp; measurements:</strong> for garments (chapter 6).</li>
+<li><strong>Buttons:</strong> for garments with buttons: type, finish, size, how many, colour and thread (chapter 10).</li>
+<li><strong>Material pieces:</strong> lace, leather or other pieces added onto the garment (chapter 10).</li>
 <li><strong>Stitching:</strong> for garments: the stitch type and thread colour of every kind of stitching (chapter 10).</li>
 <li><strong>Wash &amp; wear:</strong> for garments (chapter 9).</li>
 <li><strong>Make into garment…:</strong> when a drawn outline is selected (chapter 8).</li>
@@ -657,8 +755,8 @@ Every change updates your design on the page too.</li>
 </thead>
 <tbody>
 <tr>
-<td>V · A · W · C · D</td>
-<td>Selection · Direct selection · Reshape · Cut away · Distress</td>
+<td>V · A · W · C · D · F</td>
+<td>Selection · Direct selection · Reshape · Cut away · Distress · Material piece</td>
 </tr>
 <tr>
 <td>P · B · R · E · L · T</td>
@@ -711,6 +809,10 @@ Every change updates your design on the page too.</li>
 <tr>
 <td>⌘E · ⇧⌘T · ⇧⌘F</td>
 <td>Export · Tech pack · switch between 2D and 3D</td>
+</tr>
+<tr>
+<td>Space (in 3D)</td>
+<td>Simulation on and off</td>
 </tr>
 <tr>
 <td>?</td>
