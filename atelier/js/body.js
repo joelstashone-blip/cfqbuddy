@@ -300,6 +300,105 @@
     return { front: M.neck.r + 1, back: M.neck.r + 1 };
   };
 
+  /* ---------- 3D avatar: a smooth dress-form figure built from the same body the cloth drapes on ---------- */
+  B.avatar = (THREE, M, look = 'mannequin') => {
+    const grp = new THREE.Group();
+    const color = look === 'skin' ? M.m.skin || '#d8a582' : '#dcd6cf';
+    const mat = new THREE.MeshStandardMaterial({ color, roughness: look === 'skin' ? 0.62 : 0.5, metalness: 0 });
+    const SEG = 40;
+    // a tube from a list of rings: each ring is { c: {x,y,z}, rx, rz } lying in the horizontal plane
+    // (or across an axis, for arms), closed with caps at both ends
+    const tube = (rings, frame) => {
+      const pos = [], idx = [];
+      rings.forEach((r) => {
+        for (let k = 0; k <= SEG; k++) {
+          const th = (k / SEG) * 2 * PI;
+          const p = frame(r, th);
+          pos.push(p.x, p.y, p.z);
+        }
+      });
+      for (let i = 0; i < rings.length - 1; i++)
+        for (let k = 0; k < SEG; k++) {
+          const a = i * (SEG + 1) + k, b = a + 1, c = a + SEG + 1, d = c + 1;
+          idx.push(a, c, b, b, c, d);
+        }
+      // caps
+      for (const [ri, flip] of [[0, true], [rings.length - 1, false]]) {
+        const ctr = frame({ ...rings[ri], rx: 0, rz: 0, r0: true }, 0);
+        const ci = pos.length / 3;
+        pos.push(ctr.x, ctr.y, ctr.z);
+        for (let k = 0; k < SEG; k++) {
+          const a = ri * (SEG + 1) + k, b = a + 1;
+          flip ? idx.push(ci, a, b) : idx.push(ci, b, a);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, mat);
+      grp.add(mesh);
+      return mesh;
+    };
+    // torso: the body's own rings (radius at each angle), every 1 cm
+    const tr = [];
+    for (let i = 0; i < M.N; i += 2) tr.push({ i, y: M.y0 + i * M.dy, cz: M.ring[i * 5 + 2] });
+    if (tr[tr.length - 1].i !== M.N - 1) tr.push({ i: M.N - 1, y: M.y0 + (M.N - 1) * M.dy, cz: M.ring[(M.N - 1) * 5 + 2] });
+    tube(tr, (r, th) => {
+      if (r.r0) return { x: 0, y: r.y, z: r.cz };
+      const rr = M.torsoR(r.i, th);
+      return { x: Math.cos(th) * rr, y: r.y, z: r.cz + Math.sin(th) * rr };
+    });
+    // legs: from the ankle up into the hips; feet as soft wedges
+    const ly0 = M.legKeys[0].y, ly1 = M.legKeys[M.legKeys.length - 1].y;
+    for (const sd of [-1, 1]) {
+      const rings = [];
+      for (let yy = ly0; yy <= ly1 + 0.01; yy += 1.5) rings.push({ y: yy, ...M.legAt(yy) });
+      tube(rings, (r, th) => (r.r0 ? { x: sd * r.cx, y: r.y, z: r.cz } : { x: sd * r.cx + Math.cos(th) * r.r, y: r.y, z: r.cz + Math.sin(th) * r.r * r.d }));
+      const L = M.legAt(ly0);
+      const foot = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 14), mat);
+      foot.scale.set(L.r * 1.05, Math.max(2.2, ly0 * 1.1), M.H * 0.07);
+      foot.position.set(sd * L.cx, ly0 * 0.55, L.cz + M.H * 0.035);
+      grp.add(foot);
+    }
+    // arms: along shoulder → elbow → wrist, as thick as the body's arm profile; hands at the end
+    for (const Ar of M.arms) {
+      const [u, f] = Ar.segs;
+      const Lu = Math.hypot(u.b.x - u.a.x, u.b.y - u.a.y), Lf = Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y);
+      const rings = [];
+      for (let sa = -M.uaR * 0.6; sa <= Lu + Lf + 0.01; sa += 1) {
+        const seg = sa <= Lu ? u : f, t = sa <= Lu ? sa / Lu : (sa - Lu) / Lf;
+        const c = { x: seg.a.x + (seg.b.x - seg.a.x) * t, y: seg.a.y + (seg.b.y - seg.a.y) * t };
+        const pr = M.armProfile(Math.max(0, sa));
+        rings.push({ c, r: pr.r * (sa < 0 ? Math.sqrt(Math.max(0.2, 1 - (sa / (M.uaR * 0.6)) ** 2)) : 1), f: pr.f, dir: { x: (seg.b.x - seg.a.x) / (sa <= Lu ? Lu : Lf), y: (seg.b.y - seg.a.y) / (sa <= Lu ? Lu : Lf) } });
+      }
+      tube(rings, (r, th) => {
+        if (r.r0) return { x: r.c.x, y: r.c.y, z: 0 };
+        const nx = -r.dir.y, ny = r.dir.x; // across the arm, in the front plane
+        const a = Math.cos(th) * r.r, b = Math.sin(th) * r.r * r.f;
+        return { x: r.c.x + nx * a, y: r.c.y + ny * a, z: b };
+      });
+      const h = Ar.hand, hl = Math.hypot(h.b.x - h.a.x, h.b.y - h.a.y);
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), mat);
+      hand.scale.set(h.r * 1.05, hl * 0.55, h.r * 0.55);
+      hand.position.set((h.a.x + h.b.x) / 2, (h.a.y + h.b.y) / 2, 0.3);
+      hand.rotation.z = Math.atan2(-(h.b.x - h.a.x), h.b.y - h.a.y);
+      grp.add(hand);
+    }
+    // neck and head
+    const nk = M.neck;
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(nk.r * 0.92, nk.r, nk.y1 - nk.y0, 32, 1, true), mat);
+    neck.position.set(0, (nk.y0 + nk.y1) / 2, nk.cz);
+    grp.add(neck);
+    const hd = M.head;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 28), mat);
+    head.scale.set(hd.rx, hd.ry, hd.rz);
+    head.position.set(0, hd.cy, hd.cz);
+    grp.add(head);
+    grp.userData.avatar = true;
+    return grp;
+  };
+
   /* ---------- 2D front-view croquis (cm, y down from the top of the head) as Atelier objects ---------- */
   B.croquis = (m) => {
     const M = B.build(m);

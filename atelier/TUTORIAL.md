@@ -9,7 +9,7 @@ On a Mac, ⌘ is the Command key, ⇧ is Shift and ⌥ is Option.
 ## Contents
 
 - Part 1: Getting started (install, the screen, your first garment, saving)
-- Part 2: Designing, step by step (library garments, measurements, fabric, your own design, reshaping, cutting, distressing, buttons, material pieces, stitching, 3D, tech packs, export)
+- Part 2: Designing, step by step (library garments, measurements, fabric, your own design, reshaping, cutting, distressing, buttons, material pieces, stitching, 3D with avatar, pattern pieces, fabric physics, pulling and pinning, tech packs, sewing patterns, export)
 - Part 3: Reference (every tool, panel, button and menu, shortcuts, troubleshooting)
 
 ---
@@ -263,7 +263,7 @@ Any line can be a stitch. Select it, then pick a type in **Properties › Stroke
 
 ## 11. The 3D viewer
 
-Open it with **⇧⌘F**, **View in 3D** on a selected garment, or **3D view** in the top bar. Garments are cut from your flats, sewn, and draped in their real fabric around an invisible body, so you see the clothes on their own.
+Open it with **⇧⌘F**, **View in 3D** on a selected garment, or **3D view** in the top bar. Garments are cut from your flats into front and back pattern pieces, sewn together along their seams, and draped in their real fabric on an avatar built from body measurements. This is how professional 3D garment programs such as CLO 3D and Marvelous Designer work.
 
 **Switching between 2D and 3D.** Press **⇧⌘F** again, or click **← 2D** at the top left of the 3D view, to go back to your flat drawing. Nothing is lost either way:
 
@@ -277,14 +277,49 @@ Open it with **⇧⌘F**, **View in 3D** on a selected garment, or **3D view** i
 - scroll or pinch to zoom, or use the **−**, **+** and **Fit** buttons at the bottom right (**Fit** frames the garments again);
 - click a garment to pick it for editing.
 
+**The tools at the top of the 3D view:**
+- **Turn:** the normal mode. Drag to turn the view.
+- **Pull:** drag the garment and the cloth moves like real fabric, then settles again when you let go. Use it to lift a hem, push a sleeve up or arrange the folds. **Hold Shift as you let go** to pin the cloth where you dropped it.
+- **Pin:** click the garment to put in a pin that holds the cloth there; click a pin to take it out. **Clear pins** takes them all out. Pins arrange the look for images and videos. They aren't saved with the design and are cleared when the garment drapes again.
+- **Pattern:** shows the garment's **sewing pattern pieces** beside the 3D view (see below).
+
+### The pattern pieces beside the 3D view
+
+Click **Pattern** (or **Pattern pieces** in the side panel) to split the view: the flat pattern pieces on the left, the garment in 3D on the right, as in CLO 3D and Marvelous Designer.
+
+- Each garment is cut as a **Front** and a **Back** piece. The back has a higher neckline.
+- The **seams are numbered and coloured**. An edge on the front with the same number and colour as one on the back is sewn to it (1 shoulder, 2 top of sleeve, 3 underarm, 4 side seam, for example).
+- **Hover a piece** to light it up on the 3D garment; click the garment in 3D to find its piece.
+- The pieces show the **stitching line** (dashed), the **cutting line** with seam allowance, **notches** (two on the back, as on paper patterns), the **grainline** and the **centre line**.
+- The list underneath gives each seam's length on the front and the back, with a ✓ when they match.
+- Tick **Seams** in View to see the seams on the 3D garment in the same colours.
+- **Print…** prints the pattern (see chapter 14).
+
+### The avatar and poses
+
+- **Avatar:** **Mannequin** (a smooth dress form), **Skin tone** (uses the skin colour of your custom figure) or **Hidden** to see the garments on their own. The avatar is built from the **Size** and **Body measurements** at the top of the side panel.
+- **Pose:** **Down**, **Relaxed**, **A-pose** (arms out at an angle, the usual fitting pose in 3D programs) or **Out**. The garments drape again on the new pose.
+
+### Fabric physics
+
+In **Edit garment › Fabric physics**, set how the cloth behaves, like the fabric property editor in a 3D garment program:
+
+- **Stretch:** how much it gives when pulled (woven cotton barely stretches, jersey and rib a lot).
+- **Stiffness:** how much it resists folding (chiffon falls in soft folds, denim and leather stand away from the body).
+- **Weight** in g/m²: heavier fabric hangs straighter.
+- **Thickness** in mm: thick fabric sits further from the body and from the layers under it.
+
+Pick a ready-made fabric from the list (chiffon, silk, jersey, rib, poplin, linen, crepe, denim, canvas, wool coating, leather, neoprene, puffer) or move the sliders. The garment drapes again as you change them. Your settings are saved with the design. **Use the material's own** goes back to the physics of the chosen material.
+
 The **side panel**, from top to bottom:
 
-- **Size:** the invisible body's figure (woman, man, non-binary, child) and size, plus **Body measurements** to enter exact ones.
+- **Size:** the avatar's figure (woman, man, non-binary, child) and size, plus **Body measurements** to enter exact ones.
 - **Wear:** tick the garments to put on. Several layer in dressing order, for example a shirt under a jacket.
 - **Edit garment:** the picked garment (choose from the list if several are worn):
   - **Women / Men / Unisex** and **Size**;
   - each measurement, with **−** and **+**;
   - **material** and **colour**;
+  - **Fabric physics** (see above);
   - **Distress brush:** paint any effect onto the garment, including its **back**. Pick the effect, size, strength and Mirror. **Faded**, **Acid wash** and **Vintage grime** are the whole-garment washes. **Remove distressing** clears them;
   - **Reshape brush:** drag on the garment to pull its shape, with a live preview. **Mirror both sides** and **Clear reshaping** work as in chapter 9. **Remove cut-outs** appears if the garment has cuts;
   - **Undo**, **Redo** (⌘Z, ⇧⌘Z) and **Reset**.
@@ -293,13 +328,18 @@ The **side panel**, from top to bottom:
 - **Fit:** ease at chest, waist and hips for each garment, from too tight to loose.
 - **View:**
   - **Front, ¾, Side, Back** camera angles;
+  - **Avatar** and **Pose** (see above);
   - **Turntable** spins the view;
-  - **Fit map** colours the cloth from loose to tight;
-  - **Show previous shape** shows the shape before your last change as a pink outline.
+  - **Fit map** colours the cloth. **Stretch** shows loose (blue) to tight (red); **Touching the body** shows where the garment rests on the body (red), nearly touches (orange) or hangs free (light blue);
+  - **Show previous shape** shows the shape before your last change as a pink outline;
+  - **Seams** shows the seams on the garment in the pattern's colours.
 - **Use it:**
   - **Drape again** re-runs the drape;
   - **Add image to page** puts the 3D view on your page;
-  - **Download image** saves it as a PNG.
+  - **Download image** saves it as a PNG;
+  - **Turntable video** records the garments turning all the way round (6 seconds) and saves it as an MP4 video, ready to share;
+  - **Pattern pieces** shows or hides the pattern beside the 3D view;
+  - **Print pattern…** prints the sewing pattern (chapter 14).
 
 ## 12. Garment photos to scale
 
@@ -327,6 +367,20 @@ Press **⇧⌘T** or **Tech pack** in the top bar.
 - **Fill from garment** copies in the selected garment's details and its **points of measure** table.
 - **+ Add measurement** adds a row.
 - **Download PNG** or **Download PDF** saves the sheet; **Done** closes it.
+
+### Sewing patterns: print and sew the real garment
+
+Select a garment and click **Sewing pattern** in **Properties › Garment & measurements** (or **File › Sewing pattern…**, or **Print pattern…** in the 3D view). The window shows the pattern pieces and the seam list.
+
+- **Paper:** A4 or US Letter.
+- **Add seam allowance:** 1 cm on seams and 2.5 cm on hems, outside the stitching line. Untick for the bare stitching line.
+- **Half pieces, cut on the fold:** pieces that are the same on both sides are drawn as a half, to lay on the fold of the fabric. Shirts and jackets get a centre-front opening (cut 2), and trousers a centre seam (cut 2).
+- **Print at home (PDF):** the pattern split over pages. The first page has instructions, a **5 cm test square** and a map of how the pages fit together. Each page has a frame and its grid letter and number (A1, A2, B1…) and names the pages on each side.
+  1. Print at **100% / Actual size**, never "Fit to page".
+  2. Measure the test square: it must be exactly 5 cm.
+  3. Trim the pages along their frames and tape them together.
+  4. Cut along the solid line; sew along the dashed line, matching the coloured, numbered seams and the notches.
+- **Full-size SVG:** one sheet at real size, for a print shop or a plotter.
 
 ## 15. Export
 

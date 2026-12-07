@@ -157,6 +157,7 @@
       ['Switch 2D / 3D', 'fitting', SH + CMD + 'F'],
       ['Export…', 'export', CMD + 'E'],
       ['Tech pack…', 'techpack', SH + CMD + 'T'],
+      ['Sewing pattern…', 'sewingPattern', ''],
     ]],
     ['Edit', [
       ['Undo', 'undo', CMD + 'Z'],
@@ -234,6 +235,11 @@
       scaleBar: scaleBarDialog,
       export: exportDialog,
       techpack: () => TechPack.open(),
+      sewingPattern: () => {
+        const g = App.selObjs().map((o) => App.garmentOf(o.id)).find(Boolean) || App.page().objects.find((o) => o.garment);
+        if (!g) return UI.toast('Select a garment first, or add one from the Library.');
+        Pattern.dialog(g);
+      },
       undo: App.undo,
       redo: App.redo,
       cut: () => App.cut(),
@@ -611,7 +617,7 @@
       <p class="muted realsize">Real size: ${Templates.fmt(b.w * G.cm, u)} wide × ${Templates.fmt(b.h * G.cm, u)} long</p>
       <div class="row wrap"><label class="chk"><input type="checkbox" data-showdims ${S.showDims ? 'checked' : ''}> Show on canvas</label>
         <label class="chk" title="Draw the back of the garment next to the front. It follows every change to the front, and the 3D view uses it for the garment's back."><input type="checkbox" data-gback ${G.back ? 'checked' : ''}> Back view</label>
-        <button class="mini accent" data-action="g3d">View in 3D</button><button class="mini" data-action="gReset" title="Back to the standard ${esc(G.size)} measurements">Reset</button><button class="mini" data-action="gChart">Size chart</button>${G.cuts && G.cuts.length ? `<button class="mini" data-cmd="clearCuts" title="Put back everything that was cut away">Remove cut-outs (${G.cuts.length})</button>` : `<button class="mini" data-cmd="scissorsTool" title="Cut parts of the garment away (C)">Cut away</button>`}${G.warp && G.warp.length ? `<button class="mini" data-action="gUnwarp" title="Remove the free-form reshaping, keep the measurements">Clear reshaping</button>` : `<button class="mini" data-action="gWarp" title="Pull the garment's shape by hand (W)">Reshape</button>`}</div>`
+        <button class="mini accent" data-action="g3d">View in 3D</button><button class="mini" data-action="gReset" title="Back to the standard ${esc(G.size)} measurements">Reset</button><button class="mini" data-action="gChart">Size chart</button><button class="mini" data-cmd="sewingPattern" title="The garment as sewing pattern pieces, printed at real size">Sewing pattern</button>${G.cuts && G.cuts.length ? `<button class="mini" data-cmd="clearCuts" title="Put back everything that was cut away">Remove cut-outs (${G.cuts.length})</button>` : `<button class="mini" data-cmd="scissorsTool" title="Cut parts of the garment away (C)">Cut away</button>`}${G.warp && G.warp.length ? `<button class="mini" data-action="gUnwarp" title="Remove the free-form reshaping, keep the measurements">Clear reshaping</button>` : `<button class="mini" data-action="gWarp" title="Pull the garment's shape by hand (W)">Reshape</button>`}</div>`
     ) + buttonsSection(g) + piecesSection(g) + stitchSection(g) + washSection(g);
   }
   /* the garment's buttons: type, finish, size, colour, thread, how many */
