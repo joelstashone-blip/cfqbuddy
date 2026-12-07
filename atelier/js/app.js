@@ -1704,6 +1704,45 @@
     App.commit();
     UI.toast(`Cut away${S.cutOpt.sym ? ' on both sides' : ''}. ⌘Z undoes it; Remove cut-outs brings the whole garment back.`);
   }
+  /* ---------- editing the pattern's points (the 2D pattern window in 3D) ----------
+     A point moved by (dx, dy) cm is kept as an offset from the pattern's own point (the same "morph"
+     a hand-drawn garment uses), so it follows the garment through sizes and measurement changes.
+     i is the point's index on the right half; both halves move together. */
+  App.movePatternPoint = (g, i, dx, dy) => {
+    const G = g.garment, t = G && Templates.get(G.tpl);
+    if (!t || i == null) return false;
+    const n = G.n;
+    if (!G.morph) {
+      const base = Templates.build(t, G.fit, G.size, G.adj || {}, { ...G, morph: null, warp: [], wear: [], cuts: [], pieces: [], extras: G.extras, wash: null });
+      const bd = base.kids.find((c) => c.role === 'body');
+      if (!bd || bd.nodes.length !== n * 2 - 2) return false;
+      const F0 = Templates.frame(base.kids);
+      const r3 = (v) => Math.round(v * 1000) / 1000;
+      G.morph = {
+        ref: { hx: r3(F0.hx), h: r3(F0.h) },
+        nodes: bd.nodes.slice(0, n).map((q) => [0, 0, q.hi ? r3(q.hi.x - q.x) : null, q.hi ? r3(q.hi.y - q.y) : null, q.ho ? r3(q.ho.x - q.x) : null, q.ho ? r3(q.ho.y - q.y) : null]),
+      };
+    }
+    const mo = G.morph, nd = mo.nodes[i];
+    if (!nd) return false;
+    // offsets are stored at the reference size: undo the current size's scale
+    const cur = Templates.build(t, G.fit, G.size, G.adj || {}, { ...G, morph: null, warp: [], wear: [], cuts: [], pieces: [] });
+    const F = Templates.frame(cur.kids);
+    const kx = mo.ref ? F.hx / mo.ref.hx : 1, ky = mo.ref ? F.h / mo.ref.h : 1;
+    const centre = i === 0 || i === n - 1;
+    nd[0] = Math.round((nd[0] + (centre ? 0 : dx / kx)) * 1000) / 1000;
+    nd[1] = Math.round((nd[1] + dy / ky) * 1000) / 1000;
+    App.regenGarment(g);
+    return true;
+  };
+  App.clearPatternEdits = (g) => {
+    const G = g.garment;
+    if (!G || !G.morph || G.drawn) return false;
+    delete G.morph;
+    App.regenGarment(g);
+    return true;
+  };
+
   /* ---------- buttons ---------- */
   App.setButtons = (g, patch) => {
     const G = g.garment;

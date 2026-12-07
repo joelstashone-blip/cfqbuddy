@@ -179,7 +179,8 @@
     }
     const named = {};
     for (const k in G.idx) { const q = nodes[G.idx[k]].p; named[k] = { x: Math.abs(q.x * cm), y: q.y * cm }; }
-    return { verts, tris, edges, used, h, named, bounds: { minx, miny, maxx, maxy }, local: { cm, bd }, outline: poly, holes: cutPolys, kinds };
+    const pnodes = nodes.map((nd, k) => ({ x: nd.p.x * cm, y: nd.p.y * cm, k, i: half(k), mirror: k > n - 1, name: names[half(k)] || null }));
+    return { verts, tris, edges, used, h, named, bounds: { minx, miny, maxx, maxy }, local: { cm, bd }, outline: poly, holes: cutPolys, kinds, nodes: pnodes, n };
   };
 
   /* the back piece is the front with the neckline raised (flat cm in, flat cm out) */
@@ -656,7 +657,7 @@
     if (picked) sel.add(picked.id);
     else App.selObjs().forEach((o) => { const g = App.garmentOf(o.id); if (g) sel.add(g.id); });
     if (!sel.size) gs.slice(0, 2).forEach((g) => sel.add(g.id));
-    const st = { fitmap: false, fitmode: 'stretch', spin: false, reshape: false, distress: false, ghostOn: false, ghost: null, sims: [], building: 0, active: picked ? picked.id : [...sel][0] || null, handles: [], drag: null, settled: false, tool: 'orbit', pattern: false, seams: false, physOpen: false, rec: null, avatarObj: null, pinGroup: null };
+    const st = { fitmap: false, fitmode: 'stretch', spin: false, reshape: false, distress: false, ghostOn: false, ghost: null, sims: [], building: 0, active: picked ? picked.id : [...sel][0] || null, handles: [], drag: null, settled: false, tool: 'orbit', pattern: true, points: true, sewlines: true, simOn: false, tab: 'garment', pv: null, seams: false, physOpen: false, rec: null, avatarObj: null, pinGroup: null };
     if (!m.avatar) m.avatar = 'mannequin';
     let renderer, scene, camera, controls, clothGroup, handleGroup, raf, M, sideEl;
     const POSES = [[8, 'Down', 'Arms hanging by the sides'], [18, 'Relaxed', 'Arms a little away from the body'], [32, 'A-pose', 'Arms out at an angle, as garment programs use for fitting'], [50, 'Out', 'Arms raised well away from the body']];
@@ -680,9 +681,7 @@
         <div class="epoms">${ms
           .map((pm, i) => `<div class="epom${pm.param ? '' : ' ro'}"><span title="${esc(pm.label)}">${esc(pm.label)}</span>${pm.param ? `<button class="mini" data-estep="${i}" data-d="-1" title="Smaller">−</button>` : ''}<input type="number" step="${un === 'in' ? 0.25 : 0.5}" min="0" data-epom="${i}" value="${Templates.toUnits(pm.value, un)}" ${pm.param ? '' : 'readonly'}>${pm.param ? `<button class="mini" data-estep="${i}" data-d="1" title="Bigger">+</button>` : ''}<em>${un}</em></div>`)
           .join('')}</div>
-        <div class="row"><select class="full" data-emat><option value="">No material</option>${cats.map((c) => `<optgroup label="${c}">${Fabrics.materials.filter((x) => x.cat === c).map((x) => `<option value="${x.id}" ${x.id === matId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
-        <div class="row"><input type="color" data-ecol value="${col}"><span class="muted">${esc(Fabrics.colorName(col))}</span></div>
-        ${physPanel(g, beh)}
+        ${G.morph && !G.drawn ? '<div class="row wrap"><button class="mini" data-eunmorph title="Put the pattern points you moved back where the pattern has them">Reset pattern points</button></div>' : ''}
         <div class="rsbox${st.distress ? ' on' : ''}">
           <button class="mini${st.distress ? ' accent' : ''}" data-edis title="Paint fading, sanding, bleach, whiskers, rips, holes and fraying onto the garment">${st.distress ? '✓ Distress brush on' : 'Distress brush'}</button>
           ${st.distress ? `<select class="full" data-ewk>${Distress.KINDS.map(([k, n, , tip]) => `<option value="${k}" ${S.wearOpt.kind === k ? 'selected' : ''}>${n} — ${esc(tip)}</option>`).join('')}</select>
@@ -704,11 +703,28 @@
         <div class="row wrap"><button class="mini" data-eundo title="Undo (⌘Z)" ${App.canUndo() ? '' : 'disabled'}>Undo</button><button class="mini" data-eredo title="Redo (⇧⌘Z)" ${App.canRedo() ? '' : 'disabled'}>Redo</button><button class="mini" data-ereset title="Back to the standard ${esc(G.size)} measurements">Reset</button></div>
         <p class="muted fit-note">Changes are made to your design: the flat on the page redraws to match. Drag the pink handles on the garment to change length, sleeves and width.</p>`;
     }
+    /* the Fabric tab: material, colour and physics of the picked garment */
+    function fabricPanel() {
+      const g = activeG();
+      if (!g) return '<p class="muted">Put on a garment to choose its fabric.</p>';
+      const beh = Fit.behaviour(g, S.doc), fab = beh.fab, matId = beh.mat ? beh.mat.id : '';
+      const col = fab ? fab.colors[0] : (() => { const bd = g.children.find((c) => c.role === 'body'); return bd && bd.fill && bd.fill.color ? bd.fill.color : '#9cc3e4'; })();
+      const cats = [...new Set(Fabrics.materials.map((x) => x.cat))];
+      const mat = beh.mat;
+      return `<p class="gname"><b>${esc(g.name)}</b></p>
+        <div class="fab-card"><span class="fab-sw" style="background:${col}"></span><div><b>${mat ? esc(mat.name) : 'No material'}</b><span class="muted">${mat ? esc(mat.fibre) + ' · ' + esc(mat.weight) : 'Pick a material so the cloth drapes like it'}</span></div></div>
+        <label class="lbl">Material</label>
+        <div class="row"><select class="full" data-emat><option value="">No material</option>${cats.map((c) => `<optgroup label="${c}">${Fabrics.materials.filter((x) => x.cat === c).map((x) => `<option value="${x.id}" ${x.id === matId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
+        <label class="lbl">Colour</label>
+        <div class="row"><input type="color" data-ecol value="${col}"><span class="muted">${esc(Fabrics.colorName(col))}</span></div>
+        <h6>Physical property</h6>
+        ${physPanel(g, beh, true)}`;
+    }
     /* fabric physics: how the cloth stretches, bends, hangs and how thick it is */
-    function physPanel(g, beh) {
+    function physPanel(g, beh, flat) {
       const ph = g.garment.phys || Fit.simToPhys(beh.base);
       const sl = (k, label, min, max, step, unit, tip) => `<label class="rsl phy" title="${tip}"><span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" data-phys="${k}" value="${ph[k]}"><output>${ph[k]}${unit}</output></label>`;
-      return `<details class="phys" ${st.physOpen ? 'open' : ''}><summary>Fabric physics${beh.custom ? ' · <span class="accent-t">custom</span>' : ''}</summary>
+      return `<details class="phys" ${st.physOpen || flat ? 'open' : ''}><summary>Fabric physics${beh.custom ? ' · <span class="accent-t">custom</span>' : ''}</summary>
         <div class="row"><select class="full" data-physpre><option value="">${beh.custom ? 'Custom' : 'From the material' + (beh.mat ? ' (' + esc(beh.mat.name) + ')' : '')}</option>${Fit.PHYS_PRESETS.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select></div>
         ${sl('stretch', 'Stretch', 0, 100, 1, '%', 'How much the fabric gives when pulled: woven cotton barely stretches, jersey and rib a lot')}
         ${sl('bend', 'Stiffness', 0, 100, 1, '%', 'How much it resists folding: chiffon falls in soft folds, denim and leather stand away from the body')}
@@ -720,10 +736,11 @@
     function refreshSide() {
       if (!sideEl) return;
       const open = sideEl.querySelector('details.bm') && sideEl.querySelector('details.bm').open;
-      const scroll = sideEl.scrollTop;
+      const ob = sideEl.querySelector('.ob-body'), scroll = ob ? ob.scrollTop : 0;
       sideEl.innerHTML = side();
-      if (open) sideEl.querySelector('details.bm').open = true;
-      sideEl.scrollTop = scroll;
+      if (open && sideEl.querySelector('details.bm')) sideEl.querySelector('details.bm').open = true;
+      const ob2 = sideEl.querySelector('.ob-body');
+      if (ob2) ob2.scrollTop = scroll;
       report();
       renderPattern();
     }
@@ -1110,27 +1127,53 @@
       st.pull = null;
       tip('');
       if (e && e.shiftKey) addPin(P.sim, P.vi);
+      if (st.simOn) { c.grab = null; return; }
       c.grab = null;
-      c.live = false;
+      c.live = st.simOn;
       settle(c, 160);
     }
 
-    /* ---- the sewing pattern beside the 3D view ---- */
+    /* ---- the 2D pattern window beside the 3D window ---- */
+    let patL = null;
     function renderPattern() {
       const el = st.w && st.w.querySelector('#fitPattern');
       if (!el) return;
       el.hidden = !st.pattern;
       st.w.querySelector('.fit-stage').classList.toggle('split', st.pattern);
-      const tb = st.w.querySelector('[data-tool="pattern"]');
-      if (tb) tb.classList.toggle('on', st.pattern);
+      syncTools();
       if (!st.pattern) return;
+      const host = el.querySelector('#patHost');
       const g = activeG();
       const data = g && window.Pattern && Pattern.pieces(g);
-      if (!data) { el.innerHTML = '<p class="muted pat-empty">Put on a garment to see its pattern pieces.</p>'; return; }
+      if (!data) { patL = null; host.innerHTML = '<p class="muted pat-empty">Put on a garment to see its pattern pieces.</p>'; return; }
       const L = Pattern.layout(data, { sa: 1 });
-      el.innerHTML = `<header><b>${esc(data.name)}</b><span class="muted">size ${esc(data.size)}${data.mat ? ' · ' + esc(data.mat.name) : ''} · with ${Templates.fmt(1, u())} seam allowance</span><button class="mini" data-patprint title="Print the pattern at real size">Print…</button></header>
-        <div class="pat-svg"><svg viewBox="-1 -1 ${(L.W + 2).toFixed(2)} ${(L.H + 2).toFixed(2)}">${Pattern.svg(L)}</svg></div>
-        <div class="pt-table"><p class="muted">Seams: the same number and colour on the front and the back are sewn together. Hover a piece to find it on the garment.</p>${Pattern.seamTable(data, u())}</div>`;
+      patL = L;
+      const key = g.id;
+      if (!st.pv || st.pvFor !== key) { st.pv = { x: -4, y: -4, w: L.W + 8, h: L.H + 8 }; st.pvFor = key; }
+      const v = st.pv;
+      host.innerHTML = `<div class="pat-name"><b>${esc(data.name)}</b> <span>size ${esc(data.size)}${data.mat ? ' · ' + esc(data.mat.name) : ''}</span></div>
+        <svg class="pat-svg" viewBox="${v.x.toFixed(2)} ${v.y.toFixed(2)} ${v.w.toFixed(2)} ${v.h.toFixed(2)}">${Pattern.svg(L, { dark: true, points: st.points, sewlines: st.sewlines })}</svg>
+        <details class="pt-table" ${st.seamTab ? 'open' : ''}><summary>Seam lengths: front · back</summary>${Pattern.seamTable(data, u())}</details>`;
+      if (st.pdrag) { const d = host.querySelector(`.pp-pt[data-node="${st.pdrag.k}"][data-piece="${st.pdrag.piece}"]`); if (d) d.classList.add('drag'); }
+    }
+    function syncTools() {
+      if (!st.w) return;
+      const on = { sim: st.simOn, fitmap: st.fitmap, avatar: m.avatar !== 'hidden', seams: st.seams, pattern: st.pattern, orbit: st.tool === 'orbit', pull: st.tool === 'pull', pin: st.tool === 'pin' };
+      st.w.querySelectorAll('.fit-tools [data-tool]').forEach((b) => { if (b.dataset.tool in on) b.classList.toggle('on', !!on[b.dataset.tool]); });
+      st.w.querySelectorAll('.fit-tools [data-p2]').forEach((b) => { if (b.dataset.p2 === 'points') b.classList.toggle('on', st.points); if (b.dataset.p2 === 'sew') b.classList.toggle('on', st.sewlines); });
+      const sb = st.w.querySelector('[data-tool="sim"] span');
+      if (sb) sb.textContent = st.simOn ? 'Simulating' : 'Simulate';
+    }
+    function setSim(on) {
+      st.simOn = on;
+      for (const sim of st.sims) {
+        const c = sim.cloth;
+        c.live = on;
+        if (!on && c.step >= Fit.Cloth.SEW) c.step = Fit.Cloth.STEPS;
+      }
+      if (on) hideHandles();
+      syncTools();
+      status(on ? 'Simulation on' : '');
     }
     function markPiece(id) {
       const el = st.w && st.w.querySelector('#fitPattern');
@@ -1143,27 +1186,116 @@
       clothGroup.children.forEach((o) => { if (o.isMesh && o.material.emissive) o.material.emissive.set(o.userData.gid === g.id && o.userData.s === s ? '#4a1830' : '#000000'); });
     }
     function bindPattern() {
-      const el = st.w.querySelector('#fitPattern');
-      el.addEventListener('pointerover', (e) => { const p = e.target.closest('.pp'); glowSide(p ? (p.dataset.piece === 'back' ? 1 : 0) : -1); markPiece(p ? p.dataset.piece : ''); });
-      el.addEventListener('pointerleave', () => { glowSide(-1); markPiece(''); });
-      el.addEventListener('click', (e) => { if (e.target.closest('[data-patprint]')) { const g = activeG(); if (g) Pattern.dialog(g); } });
-      el.addEventListener('pointerover', (e) => {
+      const el = st.w.querySelector('#fitPattern'), host = el.querySelector('#patHost');
+      const svgPt = (e) => { const sv = host.querySelector('svg'); if (!sv) return null; const pt = sv.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(sv.getScreenCTM().inverse()); };
+      host.addEventListener('pointerover', (e) => {
+        if (st.pdrag || st.ppan) return;
+        const p = e.target.closest('.pp'); glowSide(p ? (p.dataset.piece === 'back' ? 1 : 0) : -1); markPiece(p ? p.dataset.piece : '');
         const r = e.target.closest('[data-seam]');
-        el.querySelectorAll('.pp-seam').forEach((x) => x.classList.toggle('hl', !!r && x.dataset.seam === r.dataset.seam));
+        host.querySelectorAll('.pp-seam').forEach((x) => x.classList.toggle('hl', !!r && x.dataset.seam === r.dataset.seam));
       });
-      const tools = st.w.querySelector('.fit-tools');
+      host.addEventListener('pointerleave', () => { if (!st.pdrag) { glowSide(-1); markPiece(''); } });
+      host.addEventListener('toggle', (e) => { if (e.target.matches('details.pt-table')) st.seamTab = e.target.open; }, true);
+      // zoom with the wheel, around the pointer
+      host.addEventListener('wheel', (e) => {
+        if (!st.pv) return;
+        e.preventDefault();
+        const q = svgPt(e); if (!q) return;
+        const k = Math.exp(e.deltaY * 0.0015), v = st.pv;
+        st.pv = { x: q.x - (q.x - v.x) * k, y: q.y - (q.y - v.y) * k, w: v.w * k, h: v.h * k };
+        const sv = host.querySelector('svg'); if (sv) sv.setAttribute('viewBox', `${st.pv.x} ${st.pv.y} ${st.pv.w} ${st.pv.h}`);
+      }, { passive: false });
+      host.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || !st.pv) return;
+        const ptEl = e.target.closest('.pp-pt');
+        const q = svgPt(e); if (!q) return;
+        host.setPointerCapture(e.pointerId);
+        const g = activeG();
+        if (ptEl && g) {
+          // drag a pattern point: the garment's outline moves, front and back together
+          const k = +ptEl.dataset.node, n = g.garment.n;
+          st.pdrag = { g, k, piece: ptEl.dataset.piece, i: k <= n - 1 ? k : 2 * n - 2 - k, mirror: k > n - 1, last: q, acc: { x: 0, y: 0 }, moved: false, m0: App.measure(g) };
+          hideHandles();
+          e.preventDefault();
+          return;
+        }
+        if (e.target.closest('.pp')) { const p = e.target.closest('.pp'); markPiece(p.dataset.piece); flash(g && g.id); }
+        st.ppan = { cx: e.clientX, cy: e.clientY, v: { ...st.pv }, sc: st.pv.w / host.getBoundingClientRect().width };
+      });
+      let raf2 = 0;
+      host.addEventListener('pointermove', (e) => {
+        const D = st.pdrag;
+        if (D) {
+          const q = svgPt(e); if (!q) return;
+          D.acc.x += q.x - D.last.x; D.acc.y += q.y - D.last.y; D.last = q;
+          if (raf2) return;
+          raf2 = requestAnimationFrame(() => {
+            raf2 = 0;
+            const dx = D.acc.x, dy = D.acc.y;
+            D.acc = { x: 0, y: 0 };
+            if (Math.abs(dx) + Math.abs(dy) < 0.01) return;
+            App.movePatternPoint(D.g, D.i, D.mirror ? -dx : dx, dy);
+            D.moved = true;
+            renderPattern();
+            const ms = App.measure(D.g);
+            const ch = ms.map((pm, j) => ({ l: pm.label, v: pm.value, d: pm.value - (D.m0[j] ? D.m0[j].value : pm.value) })).filter((r) => Math.abs(r.d) >= 0.05).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 3);
+            tip(ch.length ? ch.map((r) => `${r.l} ${Templates.fmt(r.v, u())} (${r.d > 0 ? '+' : '−'}${Templates.fmt(Math.abs(r.d), u())})`).join(' · ') : 'Moving the point…', e);
+          });
+          return;
+        }
+        const P = st.ppan;
+        if (P) {
+          st.pv = { ...P.v, x: P.v.x - (e.clientX - P.cx) * P.sc, y: P.v.y - (e.clientY - P.cy) * P.sc };
+          const sv = host.querySelector('svg'); if (sv) sv.setAttribute('viewBox', `${st.pv.x} ${st.pv.y} ${st.pv.w} ${st.pv.h}`);
+        }
+      });
+      const up = () => {
+        const D = st.pdrag;
+        st.ppan = null;
+        if (!D) return;
+        st.pdrag = null;
+        tip('');
+        if (D.moved) designChanged();
+      };
+      host.addEventListener('pointerup', up);
+      host.addEventListener('pointercancel', up);
+      el.querySelector('.p2').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-p2]');
+        if (!b) return;
+        const k = b.dataset.p2;
+        if (k === 'points') { st.points = !st.points; renderPattern(); }
+        if (k === 'sew') { st.sewlines = !st.sewlines; renderPattern(); }
+        if (k === 'fit') { st.pv = null; renderPattern(); }
+        if (k === 'print') { const g = activeG(); if (g) Pattern.dialog(g); else UI.toast('Put on a garment first.'); }
+      });
+      const tools = st.w.querySelector('.w3 .fit-tools');
       tools.addEventListener('pointerdown', (e) => e.stopPropagation());
       tools.addEventListener('click', (e) => {
         const b = e.target.closest('[data-tool]');
         if (!b) return;
         const t = b.dataset.tool;
-        if (t === 'pattern') { st.pattern = !st.pattern; renderPattern(); refreshSide(); return; }
+        if (t === 'pattern') { st.pattern = !st.pattern; renderPattern(); return; }
+        if (t === 'sim') return setSim(!st.simOn);
+        if (t === 'fitmap') { st.fitmap = !st.fitmap; st.sims.forEach(pushPositions); refreshSide(); syncTools(); return; }
+        if (t === 'avatar') { m.avatar = m.avatar === 'hidden' ? 'mannequin' : 'hidden'; S.doc.fit = m; S.dirty = true; setAvatar(); refreshSide(); syncTools(); return; }
+        if (t === 'seams') { st.seams = !st.seams; st.sims.forEach((x) => updateSeams(x)); refreshSide(); syncTools(); return; }
         if (t === 'clearpins') { const touched = new Set(st.pins.map((p) => p.sim.cloth)); clearPins(); touched.forEach((c) => settle(c, 120)); return; }
         st.tool = t;
         if (t !== 'orbit') { st.reshape = false; st.distress = false; refreshSide(); }
-        tools.querySelectorAll('[data-tool]').forEach((x) => { if (['orbit', 'pull', 'pin'].includes(x.dataset.tool)) x.classList.toggle('on', x.dataset.tool === t); });
+        syncTools();
         hint();
       });
+      // Space switches the simulation on and off, as in a 3D garment program
+      const sp = (e) => {
+        if (e.code !== 'Space' || e.metaKey || e.ctrlKey || /INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName) || !st.w.isConnected) return;
+        e.preventDefault(); e.stopPropagation();
+        setSim(!st.simOn);
+      };
+      document.addEventListener('keydown', sp, true);
+      hint();
+      const c0 = st.cleanup;
+      st.cleanup = () => { document.removeEventListener('keydown', sp, true); if (c0) c0(); };
+      renderPattern();
     }
 
     function bindStage() {
@@ -1267,23 +1399,34 @@
       setTimeout(() => ms.forEach((o) => o.material.emissive && o.material.emissive.set('#000000')), 450);
     }
 
-    const side = () => `
-      <section><h5>Size</h5><p class="muted fit-note">The avatar is built from these measurements, and garments drape on it.</p>${bodyControls(m, { bare: true })}</section>
-      <section><h5>Wear</h5>${gs.length ? gs.map((g) => `<label class="chk wear"><input type="checkbox" data-wear="${g.id}" ${sel.has(g.id) ? 'checked' : ''}> ${esc(g.name)}</label>`).join('') : '<p class="muted">No garments on this page yet. Add one from the Library, choose its material, then come back.</p>'}
+    const TABS = [['garment', 'Garment'], ['fabric', 'Fabric'], ['avatar', 'Avatar'], ['fit', 'Fit'], ['render', 'Render']];
+    const side = () => {
+      const T = st.tab || 'garment';
+      const parts = sidePart();
+      return `<div class="ob-head">Object browser</div><div class="ob-tabs" role="tablist">${TABS.map(([k, n]) => `<button role="tab" data-tab="${k}" class="${T === k ? 'on' : ''}">${n}</button>`).join('')}</div><div class="ob-body">${parts[T]}</div>`;
+    };
+    const sidePart = () => ({
+      avatar: `<section><h5>Avatar</h5><div class="row"><select class="full" data-avatar><option value="mannequin" ${m.avatar === 'mannequin' ? 'selected' : ''}>Mannequin</option><option value="skin" ${m.avatar === 'skin' ? 'selected' : ''}>Skin tone</option><option value="hidden" ${m.avatar === 'hidden' ? 'selected' : ''}>Hidden (garment only)</option></select></div></section>
+      <section><h5>Pose</h5><div class="seg full">${POSES.map(([a, n, tip]) => `<button data-pose="${a}" class="${Math.abs((m.arms || 18) - a) < 2 ? 'on' : ''}" title="${tip}">${n}</button>`).join('')}</div></section>
+      <section><h5>Size</h5><p class="muted fit-note">The avatar is built from these measurements, and garments drape on it.</p>${bodyControls(m, { bare: true })}</section>`,
+      fabric: `<section>${fabricPanel()}</section>`,
+      fit: `<section><h5>Fit</h5><div id="fitReport"></div></section>
+      <section><h5>Fit map</h5><div class="row wrap"><label class="chk"><input type="checkbox" data-opt="fitmap" ${st.fitmap ? 'checked' : ''}> Show fit map</label></div>
+        <div class="row" id="fitModeRow" ${st.fitmap ? '' : 'hidden'}><div class="seg full"><button data-fitmode="stretch" class="${st.fitmode === 'stretch' ? 'on' : ''}" title="How much the fabric is stretched or loose">Strain</button><button data-fitmode="touch" class="${st.fitmode === 'touch' ? 'on' : ''}" title="Where the garment touches the body">Contact points</button></div></div>
+        <p class="muted" id="fitLegend" ${st.fitmap ? '' : 'hidden'}>${legend()}</p>
+        <label class="chk" title="After a change, show the shape from before as a pink outline"><input type="checkbox" data-opt="ghostOn" ${st.ghostOn ? 'checked' : ''}> Show previous shape</label></section>`,
+      render: `<section><h5>Camera</h5><p class="muted small">Front, ¾, Side and Back are at the bottom of the 3D window.</p>
+        <div class="row wrap"><label class="chk"><input type="checkbox" data-opt="spin" ${st.spin ? 'checked' : ''}> Turntable</label><label class="chk" title="Show the seams on the garment, in the same colours as the pattern"><input type="checkbox" data-opt="seams" ${st.seams ? 'checked' : ''}> Show seams</label></div></section>
+      <section><h5>Render</h5><div class="row wrap"><button class="mini accent" data-act="png">Render image</button><button class="mini" data-act="snap">Add image to page</button><button class="mini" data-act="video" title="Record the garment turning all the way round, as a video">${st.rec ? 'Recording…' : 'Turntable video'}</button></div></section>
+      <section><h5>Pattern</h5><div class="row wrap"><button class="mini" data-act="printpat" title="Print the pattern at real size">Print pattern…</button><button class="mini" data-act="redrape">Drape again</button></div></section>`,
+      garment: `<section><h5>Wear</h5>${gs.length ? gs.map((g) => `<label class="chk wear"><input type="checkbox" data-wear="${g.id}" ${sel.has(g.id) ? 'checked' : ''}> ${esc(g.name)}</label>`).join('') : '<p class="muted">No garments on this page yet. Add one from the Library, choose its material, then come back.</p>'}
 </section>
-      <section><h5>Edit garment</h5><div id="fitEdit">${editPanel()}</div></section>
-      <section><h5>Fit</h5><div id="fitReport"></div></section>
-      <section><h5>View</h5>
-        <div class="row wrap"><button class="mini" data-view="front">Front</button><button class="mini" data-view="three">¾</button><button class="mini" data-view="side">Side</button><button class="mini" data-view="back">Back</button></div>
-        <div class="row"><label>Avatar <select data-avatar><option value="mannequin" ${m.avatar === 'mannequin' ? 'selected' : ''}>Mannequin</option><option value="skin" ${m.avatar === 'skin' ? 'selected' : ''}>Skin tone</option><option value="hidden" ${m.avatar === 'hidden' ? 'selected' : ''}>Hidden (garment only)</option></select></label></div>
-        <div class="row wrap"><span class="muted">Pose</span><div class="seg">${POSES.map(([a, n, tip]) => `<button data-pose="${a}" class="${Math.abs((m.arms || 18) - a) < 2 ? 'on' : ''}" title="${tip}">${n}</button>`).join('')}</div></div>
-        <div class="row wrap"><label class="chk"><input type="checkbox" data-opt="spin" ${st.spin ? 'checked' : ''}> Turntable</label><label class="chk"><input type="checkbox" data-opt="fitmap" ${st.fitmap ? 'checked' : ''}> Fit map</label><label class="chk" title="After a change, show the shape from before as a pink outline"><input type="checkbox" data-opt="ghostOn" ${st.ghostOn ? 'checked' : ''}> Show previous shape</label><label class="chk" title="Show the seams on the garment, in the same colours as the pattern"><input type="checkbox" data-opt="seams" ${st.seams ? 'checked' : ''}> Seams</label></div>
-        <div class="row" id="fitModeRow" ${st.fitmap ? '' : 'hidden'}><div class="seg full"><button data-fitmode="stretch" class="${st.fitmode === 'stretch' ? 'on' : ''}" title="How much the fabric is stretched or loose">Stretch</button><button data-fitmode="touch" class="${st.fitmode === 'touch' ? 'on' : ''}" title="Where the garment touches the body">Touching the body</button></div></div>
-        <p class="muted" id="fitLegend" ${st.fitmap ? '' : 'hidden'}>${legend()}</p></section>
-      <section><h5>Use it</h5><div class="row wrap"><button class="mini accent" data-act="redrape">Drape again</button><button class="mini" data-act="snap">Add image to page</button><button class="mini" data-act="png">Download image</button><button class="mini" data-act="video" title="Record the garment turning all the way round, as a video">${st.rec ? 'Recording…' : 'Turntable video'}</button><button class="mini" data-act="pattern" title="See the garment as sewing pattern pieces">${st.pattern ? 'Hide pattern' : 'Pattern pieces'}</button><button class="mini" data-act="printpat" title="Print the pattern at real size">Print pattern…</button></div></section>`;
+      <section><h5>Property editor</h5><div id="fitEdit">${editPanel()}</div></section>`,
+
+    });
     const legend = () => (st.fitmode === 'touch' ? '<span class="fm tight"></span> touching the body <span class="fm snug"></span> nearly <span class="fm air"></span> hangs free' : '<span class="fm loose"></span> loose <span class="fm ok"></span> relaxed <span class="fm snug"></span> snug <span class="fm tight"></span> tight');
 
-    const body = `<div class="fit3d-wrap"><aside class="fit-side" id="fitSide">${side()}</aside><div class="fit-stage"><div class="fit-pattern" id="fitPattern" hidden></div><div id="fitCanvas"></div><div class="fit-tools" role="toolbar" aria-label="3D tools"><button data-tool="orbit" class="on" title="Turn the view: drag to turn, scroll to zoom"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.5v3h-3"/></svg> Turn</button><button data-tool="pull" title="Pull the cloth: drag the garment and it moves like real fabric. Hold Shift as you let go to pin it there"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9V4.5a1.2 1.2 0 0 1 2.4 0V8"/><path d="M7.4 7.5V3.5a1.2 1.2 0 0 1 2.4 0v4"/><path d="M9.8 7.5V4.5a1.2 1.2 0 0 1 2.4 0V10a4 4 0 0 1-4 4H8a4 4 0 0 1-3.4-1.9L3 9.5a1.1 1.1 0 0 1 1.9-1.1L5 9"/></svg> Pull</button><button data-tool="pin" title="Pin the cloth: click the garment to hold it in place there; click a pin to take it out"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="5" r="2.6"/><path d="M8 7.6V14"/></svg> Pin</button><button data-tool="clearpins" title="Take out every pin" hidden>Clear pins</button><span class="sep"></span><button data-tool="pattern" title="Show the sewing pattern pieces beside the 3D view"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5 5 2.5h2l1 1.2 1-1.2h2l2.5 2-1.6 2.2-1.2-.8v7.6H5.3V5.9l-1.2.8z"/></svg> Pattern</button></div><button class="pill fit-back" data-back2d title="Back to the flat drawing (⇧⌘F). The 3D view stays as it is for next time.">← 2D</button><div class="zoomctl fit-zoom" role="group" aria-label="Zoom"><button data-z3="out" title="Zoom out (or scroll)" aria-label="Zoom out">−</button><button data-z3="in" title="Zoom in (or scroll)" aria-label="Zoom in">+</button><button data-z3="fit" class="fitbtn" title="Frame the garments again">Fit</button></div><div class="fit-status" id="fitStatus">Building…</div><div class="fit-tip" id="fitTip" hidden></div><p class="fit-hint" id="fitHint">Click a garment to edit it · drag the pink handles to change it · drag elsewhere to turn · scroll to zoom</p></div></div>`;
+    const body = `<div class="fit3d-wrap clo"><div class="fit-stage split"><div id="fitCanvas"></div><div class="win-bar w3"><button class="pill fit-back" data-back2d title="Back to the flat drawing (⇧⌘F). The 3D view stays as it is for next time.">← 2D</button><span class="win-title">3D Garment</span><div class="fit-tools" role="toolbar" aria-label="3D tools"><button data-tool="sim" class="simbtn" title="Simulation: the cloth keeps moving like real fabric while it's on (Space)"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3.5v9l7.5-4.5z" fill="currentColor" stroke="none"/></svg><span>Simulate</span></button><span class="sep"></span><button data-tool="orbit" class="on" title="Select / turn: drag to turn the view, scroll to zoom, click a garment to pick it"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.5v3h-3"/></svg></button><button data-tool="pull" title="Pull the cloth: drag the garment and it moves like real fabric. Hold Shift as you let go to pin it there"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9V4.5a1.2 1.2 0 0 1 2.4 0V8"/><path d="M7.4 7.5V3.5a1.2 1.2 0 0 1 2.4 0v4"/><path d="M9.8 7.5V4.5a1.2 1.2 0 0 1 2.4 0V10a4 4 0 0 1-4 4H8a4 4 0 0 1-3.4-1.9L3 9.5a1.1 1.1 0 0 1 1.9-1.1L5 9"/></svg></button><button data-tool="pin" title="Pin: click the garment to hold the cloth there; click a pin to take it out"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="5" r="2.6"/><path d="M8 7.6V14"/></svg></button><button data-tool="clearpins" title="Take out every pin" hidden>Clear pins</button><span class="sep"></span><button data-tool="fitmap" title="Fit map: where the garment is tight or loose"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M2.5 7h11M2.5 10.5h11" /><path d="M6 2.5v11" /></svg></button><button data-tool="avatar" title="Show or hide the avatar"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="3.6" r="1.8"/><path d="M5 14l.6-5.5L3.5 7.5 4 6l4 .8 4-.8.5 1.5-2.1 1L11 14"/></svg></button><button data-tool="seams" title="Show the seams on the garment"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13 13 3" stroke-dasharray="1.6 1.6"/><path d="M2.5 9.5l4 4M9.5 2.5l4 4"/></svg></button><span class="sep"></span><button data-tool="pattern" class="on" title="Show or hide the 2D pattern window"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5 5 2.5h2l1 1.2 1-1.2h2l2.5 2-1.6 2.2-1.2-.8v7.6H5.3V5.9l-1.2.8z"/></svg></button></div></div><div class="fit-pattern" id="fitPattern"><div class="win-bar w2"><span class="win-title">2D Pattern</span><div class="fit-tools p2" role="toolbar" aria-label="2D pattern tools"><button data-p2="points" class="on" title="Edit points: drag a pattern point to change the shape. The 3D garment drapes again when you let go"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12 7 4l6 6"/><rect x="1.8" y="10.8" width="2.4" height="2.4" fill="currentColor"/><rect x="5.8" y="2.8" width="2.4" height="2.4" fill="currentColor"/><rect x="11.8" y="8.8" width="2.4" height="2.4" fill="currentColor"/></svg></button><button data-p2="sew" class="on" title="Sewing lines: show which edges are sewn together"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v10M13 3v10"/><path d="M3 5h10M3 8h10M3 11h10" stroke-dasharray="1.4 1.4"/></svg></button><button data-p2="fit" title="Fit the pattern pieces in the window"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button><button data-p2="print" title="Print the pattern at real size"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6V2.5h7V6"/><rect x="2.5" y="6" width="11" height="5.5" rx="1"/><path d="M4.5 9.5h7v4h-7z"/></svg></button></div></div><div class="pat-host" id="patHost"></div></div><div class="zoomctl fit-zoom" role="group" aria-label="Camera and zoom"><button data-view="front" class="vw" title="Front view">Front</button><button data-view="three" class="vw" title="Three-quarter view">¾</button><button data-view="side" class="vw" title="Side view">Side</button><button data-view="back" class="vw" title="Back view">Back</button><span class="sep"></span><button data-z3="out" title="Zoom out (or scroll)" aria-label="Zoom out">−</button><button data-z3="in" title="Zoom in (or scroll)" aria-label="Zoom in">+</button><button data-z3="fit" class="fitbtn" title="Frame the garments again">Fit</button></div><div class="fit-status" id="fitStatus">Building…</div><div class="fit-tip" id="fitTip" hidden></div><p class="fit-hint" id="fitHint"></p></div><aside class="fit-side" id="fitSide">${side()}</aside></div>`;
 
     UI._onModal = (w) => {
       UI._onModal = null;
@@ -1292,6 +1435,8 @@
       $('[data-back2d]', w).addEventListener('click', () => w._close(null));
       // zoom buttons: move the camera nearer or further, keeping what it looks at
       $('.fit-zoom', w).addEventListener('click', (e) => {
+        const vb = e.target.closest('[data-view]');
+        if (vb && renderer) return setView(vb.dataset.view);
         const z = e.target.closest('[data-z3]');
         if (!z || !renderer) return;
         if (z.dataset.z3 === 'fit') return setView(st.view || 'three');
@@ -1379,7 +1524,7 @@
       st.cleanup = () => { document.removeEventListener('keydown', keys, true); c0(); };
     };
 
-    const hint = () => { const el = document.getElementById('fitHint'); if (el) el.textContent = st.distress ? 'Distress: paint on the garment · click to stamp · drag the background to turn · scroll to zoom' : st.reshape ? 'Reshape: drag on the garment to pull its shape · drag the background to turn · scroll to zoom' : st.tool === 'pull' ? 'Pull: drag the cloth and it moves like real fabric · hold Shift as you let go to pin it · drag the background to turn' : st.tool === 'pin' ? 'Pin: click the garment to pin it in place · click a pin to take it out · then pull the cloth around it' : 'Click a garment to edit it · drag the pink handles to change it · drag elsewhere to turn · scroll to zoom'; };
+    const hint = () => { const el = document.getElementById('fitHint'); if (el) el.textContent = st.distress ? 'Distress: paint on the garment · click to stamp · drag the background to turn · scroll to zoom' : st.reshape ? 'Reshape: drag on the garment to pull its shape · drag the background to turn · scroll to zoom' : st.tool === 'pull' ? 'Pull: drag the cloth and it moves like real fabric · hold Shift as you let go to pin it · drag the background to turn' : st.tool === 'pin' ? 'Pin: click the garment to pin it in place · click a pin to take it out · then pull the cloth around it' : 'Click a garment to pick it · drag the pink handles to change it · drag to turn · scroll to zoom · Space: simulation'; };
     const status = (t) => { const s = document.getElementById('fitStatus'); if (s) { s.textContent = t; s.hidden = !t; } };
 
     function setView(v) {
@@ -1428,6 +1573,7 @@
         if (token !== st.building) return;
         const meshes = clothMesh(THREE, cloth, tf, tb);
         meshes.forEach((mm) => { mm.userData.gid = g.id; clothGroup.add(mm); });
+        cloth.live = st.simOn;
         const sim = { cloth, meshes };
         sim.seamPts = seamPoints(sim);
         clothGroup.add(sim.seamPts);
@@ -1549,7 +1695,7 @@
       }
       if (st.sims.length) {
         const first = st.sims[0].cloth;
-        if (running) status(first.step < Fit.Cloth.SEW ? 'Sewing…' : 'Draping…');
+        if (running) status(first.step < Fit.Cloth.SEW ? 'Sewing…' : first.step >= Fit.Cloth.STEPS && st.simOn ? 'Simulation on · Space to stop' : 'Draping…');
         else if (document.getElementById('fitStatus') && !document.getElementById('fitStatus').hidden) status('');
         if (!running && !st.settled && !st.drag) placeHandles();
       }
@@ -1643,7 +1789,7 @@
         if (t.dataset.ersym != null) { S.reshape.sym = t.checked; return; }
         if (g && t.dataset.emat != null) { if (commit) { setMaterial(g, t.value); designChanged(); } return; }
         if (g && t.dataset.ecol != null) { if (commit) { setMaterial(g, Fit.behaviour(g, S.doc).mat ? Fit.behaviour(g, S.doc).mat.id : '', t.value); designChanged(); } return; }
-        if (t.dataset.avatar != null) { if (commit) { m.avatar = t.value; S.doc.fit = m; S.dirty = true; setAvatar(); } return; }
+        if (t.dataset.avatar != null) { if (commit) { m.avatar = t.value; S.doc.fit = m; S.dirty = true; setAvatar(); syncTools(); } return; }
         if (g && t.dataset.phys) {
           const ph = { ...(g.garment.phys || Fit.simToPhys(Fit.behaviour(g, S.doc).base)) };
           ph[t.dataset.phys] = +t.value;
@@ -1659,8 +1805,8 @@
           if (pr) { g.garment.phys = { ...pr[2] }; st.physOpen = true; designChanged(); }
           return;
         }
-        if (t.dataset.opt === 'seams') { st.seams = t.checked; st.sims.forEach((x) => updateSeams(x)); return; }
-        if (t.dataset.opt) { st[t.dataset.opt] = t.checked; if (t.dataset.opt === 'fitmap') { const r = $('#fitModeRow', w); if (r) r.hidden = !t.checked; } if (t.dataset.opt === 'ghostOn') { if (st.ghost) st.ghost.visible = t.checked; else if (t.checked) UI.toast('Make a change and the shape from before appears here to compare.'); return; } if (t.dataset.opt === 'fitmap') { st.sims.forEach(pushPositions); $('#fitLegend', w).hidden = !t.checked; } return; }
+        if (t.dataset.opt === 'seams') { st.seams = t.checked; st.sims.forEach((x) => updateSeams(x)); syncTools(); return; }
+        if (t.dataset.opt) { st[t.dataset.opt] = t.checked; if (t.dataset.opt === 'fitmap') { const r = $('#fitModeRow', w); if (r) r.hidden = !t.checked; } if (t.dataset.opt === 'ghostOn') { if (st.ghost) st.ghost.visible = t.checked; else if (t.checked) UI.toast('Make a change and the shape from before appears here to compare.'); return; } if (t.dataset.opt === 'fitmap') { st.sims.forEach(pushPositions); $('#fitLegend', w).hidden = !t.checked; syncTools(); } return; }
         const r = handleBodyInput(m, t, commit);
         if (!r) return;
         S.dirty = true;
@@ -1690,6 +1836,8 @@
         if (b.dataset.eredo != null) return historyMove(1);
         const r = handleBodyClick(m, b);
         if (r) { S.dirty = true; refreshSide(); return rebuild(r === 'shape'); }
+        if (b.dataset.tab) { st.tab = b.dataset.tab; refreshSide(); const ob = sideEl.querySelector('.ob-body'); if (ob) ob.scrollTop = 0; return; }
+        if (g && b.dataset.eunmorph != null) { if (App.clearPatternEdits(g)) designChanged(); return; }
         if (b.dataset.view) return setView(b.dataset.view);
         if (b.dataset.pose) { m.arms = +b.dataset.pose; S.doc.fit = m; S.dirty = true; refreshSide(); captureGhost(); return rebuild(true); }
         if (b.dataset.fitmode) { st.fitmode = b.dataset.fitmode; st.sims.forEach(pushPositions); refreshSide(); return; }

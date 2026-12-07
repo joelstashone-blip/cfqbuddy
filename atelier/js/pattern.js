@@ -27,6 +27,7 @@
       default: return sewn ? 'Seam' : 'Edge';
     }
   };
+  P.POINT_NAMES = { CF: 'Centre front neck', NP: 'Neck point', SP: 'Shoulder point', SO: 'Sleeve hem, top', SI: 'Sleeve hem, underarm', UA: 'Underarm', WA: 'Waist', HIP: 'Hip', HE: 'Hem, side', CH: 'Centre hem', WC: 'Centre waist', WT: 'Waist, side', HO: 'Leg hem, outside', HI: 'Leg hem, inside', CRI: 'Crotch, inside leg', CR: 'Crotch', KN: 'Knee', SQ: 'Neckline corner', BB: 'Bib' };
   const HEMS = new Set(['Hem', 'Sleeve hem', 'Leg hem']);
   const NOTCH = new Set(['NP', 'SP', 'UA', 'WA', 'HIP', 'KN', 'CRI', 'SI']);
   P.COLORS = ['#e0457b', '#2f7de1', '#16a37f', '#f0a020', '#8b5cf6', '#e2622b', '#0ea5b7', '#b0306a', '#5b8f22', '#c2410c', '#4f46e5', '#0f766e'];
@@ -50,6 +51,10 @@
     const drop = np && cf ? cf.y - np.y : 0;
     const k = t && t.block === 'top' && !(t.o && t.o.bib) && drop > 3.5 ? 2.2 / drop : 1;
     const back = front.map((q) => (k < 1 && neckSids.has(q.sid) ? { ...q, y: np.y + (q.y - np.y) * k } : { ...q }));
+    // the pattern's own points (the garment outline's nodes), which can be dragged to change the shape
+    const G2 = g.garment, iCF = G2.idx && G2.idx.CF, iNP = G2.idx && G2.idx.NP;
+    const nodesF = (pan.nodes || []).map((q) => ({ ...q }));
+    const nodesB = nodesF.map((q) => (k < 1 && iCF != null && iNP != null && q.i >= Math.min(iCF, iNP) && q.i <= Math.max(iCF, iNP) ? { ...q, y: np.y + (q.y - np.y) * k } : { ...q }));
     const holesF = (pan.holes || []).map((h) => h.map((q) => ({ x: q.x, y: q.y })));
     const holesB = holesF.map((h) => h.map((q) => ({ ...q })));
     // seams: numbered in the order they come round the outline, both sides of the body share one
@@ -97,10 +102,10 @@
       back: legs ? 'seam' : 'fold',
     };
     return {
-      g, name: g.name.split(' — ')[0], size: G.size, fit: G.fit, mat: beh.mat, legs, centre,
+      g, name: g.name.split(' — ')[0], size: G.size, fit: G.fit, mat: beh.mat, legs, centre, fabricColor: beh.fab ? beh.fab.colors[0] : (() => { const bd = g.children.find((c) => c.role === 'body'); return bd && bd.fill && bd.fill.type === 'solid' ? bd.fill.color : '#f2efe8'; })(),
       pieces: [
-        { id: 'front', side: 0, label: 'Front', pts: front, holes: holesF },
-        { id: 'back', side: 1, label: 'Back', pts: back, holes: holesB },
+        { id: 'front', side: 0, label: 'Front', pts: front, holes: holesF, nodes: nodesF },
+        { id: 'back', side: 1, label: 'Back', pts: back, holes: holesB, nodes: nodesB },
       ],
       seams,
     };
@@ -175,15 +180,21 @@
   P.svg = (L, opts = {}) => {
     const data = L.data;
     const sw = (k) => (k * (opts.scale || 1)).toFixed(3);
-    let body = '';
+    const dark = !!opts.dark;
+    const fab = data.fabricColor || '#f2efe8';
+    const lum = (() => { const m = /^#?([0-9a-f]{6})$/i.exec(fab); if (!m) return 1; const v = parseInt(m[1], 16); return (0.299 * (v >> 16) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255; })();
+    const lightInk = dark && lum < 0.5;
+    const ink = lightInk ? '#f2f2f4' : '#1a1a1a', ink2 = lightInk ? '#d0d0d6' : '#3a3a3a', ink3 = lightInk ? '#a8a8b0' : '#6b6b6b';
+    let body = '', top = '';
+    const runsOf = [];
     for (const it of L.items) {
       const { pc, pts, cut, dx, dy } = it;
       let g = `<g class="pp" data-piece="${pc.id}" transform="translate(${dx.toFixed(2)},${dy.toFixed(2)})">`;
       const holes = (pc.holes || []).map((h) => (L.half ? clipHalf(h.map((q) => ({ ...q, sid: -1 }))) : h)).filter((h) => h.length > 2);
       // the cloth: cutting line with any cut-outs
-      g += `<path class="pp-cloth" d="${pathOf(cut)}${holes.map((h) => pathOf(h)).join('')}" fill-rule="evenodd" fill="${opts.print ? '#ffffff' : '#fbf8f3'}" stroke="#1a1a1a" stroke-width="${sw(0.12)}"/>`;
+      g += `<path class="pp-cloth" d="${pathOf(cut)}${holes.map((h) => pathOf(h)).join('')}" fill-rule="evenodd" fill="${opts.print ? '#ffffff' : dark ? fab : '#fbf8f3'}" fill-opacity="${dark ? 0.92 : 1}" stroke="${dark ? '#f4f4f6' : ink}" stroke-width="${sw(dark ? 0.16 : 0.12)}"/>`;
       // stitching line (dashed) when there is a seam allowance
-      if (L.sa) g += `<path d="${pathOf(pts)}" fill="none" stroke="#6b6b6b" stroke-width="${sw(0.07)}" stroke-dasharray="${sw(0.5)} ${sw(0.3)}"/>`;
+      if (L.sa) g += `<path d="${pathOf(pts)}" fill="none" stroke="${dark ? (lightInk ? '#d0d0d6' : '#55555c') : ink3}" stroke-width="${sw(0.07)}" stroke-dasharray="${sw(0.5)} ${sw(0.3)}"/>`;
       // seams in colour, numbered
       const seen = new Set();
       for (let i = 0; i < pts.length; i++) {
@@ -203,6 +214,7 @@
           if (j === i || !sj || sj.n !== sm.n || seen.has(j)) break;
         }
         g += `<path d="${pathOf(run, false)}" fill="none" stroke="${sm.color}" stroke-width="${sw(0.35)}" stroke-linecap="round" class="pp-seam" data-seam="${sm.n}"/>`;
+        runsOf.push({ piece: pc.id, n: sm.n, a: { x: run[0].x + dx, y: run[0].y + dy }, b: { x: run[run.length - 1].x + dx, y: run[run.length - 1].y + dy }, right: run[Math.floor(run.length / 2)].x >= 0, color: sm.color });
         const m = run[Math.floor(run.length / 2)];
         if (len(run) > 3) g += `<g class="pp-num"><circle cx="${m.x.toFixed(2)}" cy="${m.y.toFixed(2)}" r="1.25" fill="${sm.color}"/><text x="${m.x.toFixed(2)}" y="${(m.y + 0.45).toFixed(2)}" font-size="1.3" text-anchor="middle" fill="#fff" font-weight="700" font-family="Inter, Helvetica, Arial, sans-serif">${sm.n}</text></g>`;
       }
@@ -217,18 +229,18 @@
         if (Ln < 0.01) { nx = ty; ny = -tx; } else { nx /= Ln; ny /= Ln; }
         for (const k of pc.id === 'back' ? [-0.3, 0.3] : [0]) {
           const sx = q.x + tx * k, sy = q.y + ty * k;
-          g += `<line x1="${sx.toFixed(2)}" y1="${sy.toFixed(2)}" x2="${(sx + nx * nl).toFixed(2)}" y2="${(sy + ny * nl).toFixed(2)}" stroke="#1a1a1a" stroke-width="${sw(0.12)}"/>`;
+          g += `<line x1="${sx.toFixed(2)}" y1="${sy.toFixed(2)}" x2="${(sx + nx * nl).toFixed(2)}" y2="${(sy + ny * nl).toFixed(2)}" stroke="${ink}" stroke-width="${sw(0.12)}"/>`;
         }
       }
       // centre line / fold
       const cy0 = it.miny + (it.maxy - it.miny) * 0.04, cy1 = it.maxy - (it.maxy - it.miny) * 0.04;
       const cLabel = it.centreKind === 'fold' ? (L.half ? 'PLACE ON FOLD' : `CENTRE ${pc.id === 'front' ? 'FRONT' : 'BACK'}`) : it.centreKind === 'opening' ? 'CENTRE FRONT · OPENING' : `CENTRE ${pc.id === 'front' ? 'FRONT' : 'BACK'} SEAM`;
-      g += `<line x1="0" y1="${cy0.toFixed(2)}" x2="0" y2="${cy1.toFixed(2)}" stroke="#8a8a8a" stroke-width="${sw(0.06)}" stroke-dasharray="${sw(1.2)} ${sw(0.4)} ${sw(0.2)} ${sw(0.4)}"/>`;
-      g += `<text transform="translate(${L.half ? 0.9 : -0.5},${((cy0 + cy1) / 2).toFixed(2)}) rotate(-90)" font-size="0.9" text-anchor="middle" fill="#6b6b6b" font-family="Inter, Helvetica, Arial, sans-serif" letter-spacing="0.08">${cLabel}</text>`;
+      g += `<line x1="0" y1="${cy0.toFixed(2)}" x2="0" y2="${cy1.toFixed(2)}" stroke="${ink3}" stroke-width="${sw(0.06)}" stroke-dasharray="${sw(1.2)} ${sw(0.4)} ${sw(0.2)} ${sw(0.4)}"/>`;
+      g += `<text transform="translate(${L.half ? 0.9 : -0.5},${((cy0 + cy1) / 2).toFixed(2)}) rotate(-90)" font-size="0.9" text-anchor="middle" fill="${ink3}" font-family="Inter, Helvetica, Arial, sans-serif" letter-spacing="0.08">${cLabel}</text>`;
       if (L.half && it.centreKind === 'fold') {
         // the fold arrow ⟵ bracket
         const fy0 = cy0 + (cy1 - cy0) * 0.25, fy1 = cy1 - (cy1 - cy0) * 0.25;
-        g += `<path d="M0.4,${fy0.toFixed(2)}H2.4V${fy1.toFixed(2)}H0.4" fill="none" stroke="#1a1a1a" stroke-width="${sw(0.1)}"/><path d="M0.4,${fy0.toFixed(2)}l0.8,-0.4v0.8zM0.4,${fy1.toFixed(2)}l0.8,-0.4v0.8z" fill="#1a1a1a"/>`;
+        g += `<path d="M0.4,${fy0.toFixed(2)}H2.4V${fy1.toFixed(2)}H0.4" fill="none" stroke="${ink}" stroke-width="${sw(0.1)}"/><path d="M0.4,${fy0.toFixed(2)}l0.8,-0.4v0.8zM0.4,${fy1.toFixed(2)}l0.8,-0.4v0.8z" fill="${ink}"/>`;
       }
       // how wide the body is at a height: the outline's first crossing right of the centre
       const halfAt = (yy) => {
@@ -245,18 +257,39 @@
       const bw = Math.min(halfAt(ly), halfAt(it.miny + (it.maxy - it.miny) * 0.3), halfAt(it.miny + (it.maxy - it.miny) * 0.7));
       // grainline, parallel to the centre
       const gx = L.half ? Math.max(4, bw * 0.22) : bw * 0.55, gy0 = it.miny + (it.maxy - it.miny) * 0.22, gy1 = it.maxy - (it.maxy - it.miny) * 0.22;
-      g += `<g class="pp-grain"><line x1="${gx.toFixed(2)}" y1="${gy0.toFixed(2)}" x2="${gx.toFixed(2)}" y2="${gy1.toFixed(2)}" stroke="#1a1a1a" stroke-width="${sw(0.1)}"/><path d="M${gx.toFixed(2)},${gy0.toFixed(2)}l-0.5,1.2h1zM${gx.toFixed(2)},${gy1.toFixed(2)}l-0.5,-1.2h1z" fill="#1a1a1a"/><text transform="translate(${(gx - 0.35).toFixed(2)},${((gy0 + gy1) / 2).toFixed(2)}) rotate(-90)" font-size="0.8" text-anchor="middle" fill="#1a1a1a" font-family="Inter, Helvetica, Arial, sans-serif">GRAINLINE</text></g>`;
+      g += `<g class="pp-grain"><line x1="${gx.toFixed(2)}" y1="${gy0.toFixed(2)}" x2="${gx.toFixed(2)}" y2="${gy1.toFixed(2)}" stroke="${ink}" stroke-width="${sw(0.1)}"/><path d="M${gx.toFixed(2)},${gy0.toFixed(2)}l-0.5,1.2h1zM${gx.toFixed(2)},${gy1.toFixed(2)}l-0.5,-1.2h1z" fill="${ink}"/><text transform="translate(${(gx - 0.35).toFixed(2)},${((gy0 + gy1) / 2).toFixed(2)}) rotate(-90)" font-size="0.8" text-anchor="middle" fill="${ink}" font-family="Inter, Helvetica, Arial, sans-serif">GRAINLINE</text></g>`;
       // label in the middle of the piece
       const lx = L.half ? Math.max(5.5, bw * 0.62) : -bw * 0.45;
       const fs = A.clamp(bw * 0.16, 1.6, 3.4);
       const cutN = it.centreKind === 'fold' && L.half ? 'Cut 1 on the fold' : L.half ? 'Cut 2 (a pair)' : 'Cut 1';
       const lines = [`${data.name}`, `Size ${data.size}`, `${cutN}${data.mat ? ' · ' + data.mat.name : ''}`];
-      g += `<text x="${lx.toFixed(2)}" y="${ly.toFixed(2)}" font-size="${fs.toFixed(2)}" font-weight="700" text-anchor="middle" fill="#1a1a1a" font-family="Inter, Helvetica, Arial, sans-serif" letter-spacing="0.1">${pc.label.toUpperCase()}</text>`;
-      lines.forEach((t, k) => { g += `<text x="${lx.toFixed(2)}" y="${(ly + fs * 0.75 + (k + 0.4) * fs * 0.5).toFixed(2)}" font-size="${(fs * 0.38).toFixed(2)}" text-anchor="middle" fill="#3a3a3a" font-family="Inter, Helvetica, Arial, sans-serif">${esc(t)}</text>`; });
+      g += `<text x="${lx.toFixed(2)}" y="${ly.toFixed(2)}" font-size="${fs.toFixed(2)}" font-weight="700" text-anchor="middle" fill="${ink}" font-family="Inter, Helvetica, Arial, sans-serif" letter-spacing="0.1">${pc.label.toUpperCase()}</text>`;
+      lines.forEach((t, k) => { g += `<text x="${lx.toFixed(2)}" y="${(ly + fs * 0.75 + (k + 0.4) * fs * 0.5).toFixed(2)}" font-size="${(fs * 0.38).toFixed(2)}" text-anchor="middle" fill="${ink2}" font-family="Inter, Helvetica, Arial, sans-serif">${esc(t)}</text>`; });
+      // the pattern's points: drag them to change the shape (front and back move together)
+      if (opts.points && pc.nodes && !L.half) {
+        for (const q of pc.nodes) {
+          const named = !!q.name;
+          // zero-length strokes that don't scale: the points stay the same size on screen at any zoom
+          const d = `M${q.x.toFixed(2)} ${q.y.toFixed(2)}h0`, cap = named ? 'square' : 'round';
+          g += `<g class="pp-pt${named ? ' named' : ''}" data-node="${q.k}" data-piece="${pc.id}"${named ? ` data-name="${q.name}"` : ''}><title>${named ? esc(P.POINT_NAMES[q.name] || q.name) : 'Curve point'} · drag to change the shape</title>`
+            + `<path class="hit" d="${d}" stroke-width="18" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`
+            + `<path class="o" d="${d}" stroke-width="${named ? 9 : 7}" stroke-linecap="${cap}" vector-effect="non-scaling-stroke"/>`
+            + `<path class="i" d="${d}" stroke-width="${named ? 6 : 4}" stroke-linecap="${cap}" vector-effect="non-scaling-stroke"/></g>`;
+        }
+      }
       g += '</g>';
       body += g;
     }
-    return body;
+    // sewing lines: each seam on the front joined to its partner on the back, as a 3D program shows them
+    if (opts.sewlines) {
+      for (const f of runsOf.filter((r) => r.piece === 'front')) {
+        const bk = runsOf.find((r) => r.piece === 'back' && r.n === f.n && r.right === f.right);
+        if (!bk) continue;
+        for (const [p1, p2] of [[f.a, bk.a], [f.b, bk.b]])
+          top += `<line class="pp-sew" x1="${p1.x.toFixed(2)}" y1="${p1.y.toFixed(2)}" x2="${p2.x.toFixed(2)}" y2="${p2.y.toFixed(2)}" stroke="${f.color}" stroke-width="${sw(0.12)}" stroke-dasharray="${sw(0.6)} ${sw(0.45)}" opacity="0.75"/>`;
+      }
+    }
+    return body + top;
   };
 
   /* seam check: the edges sewn together and their lengths on each piece */
