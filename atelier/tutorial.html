@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atelier tutorial</title><style>
+:root{--ink:#1d1b20;--muted:#6b6670;--accent:#d63c74;--line:#e7e2e6;--bg:#fbf9f7}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,'Helvetica Neue',Helvetica,Arial,sans-serif}
+main{max-width:860px;margin:0 auto;padding:40px 32px 80px}
+h1{font-family:Didot,'Bodoni 72',Georgia,serif;font-weight:400;font-size:40px;margin:56px 0 12px;letter-spacing:.3px}
+h1:first-child{margin-top:8px;font-size:52px}
+h2{font-size:22px;margin:40px 0 10px;padding-top:12px;border-top:1px solid var(--line)}
+h3{font-size:17px;margin:26px 0 6px;color:var(--accent)}
+p,li{max-width:74ch}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+code{background:#f1ecef;padding:1px 5px;border-radius:4px;font-size:13px}
+table{border-collapse:collapse;width:100%;margin:14px 0 18px;font-size:14px}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:#f4eff2}tr:nth-child(even) td{background:#fdfcfb}
+hr{border:0;border-top:2px solid var(--line);margin:48px 0}
+.toc{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 22px;margin:20px 0}
+.toc .toctitle{font-weight:600}.toc ul{margin:4px 0;padding-left:18px}.toc>ul>li{margin:6px 0}
+.toc ul ul{columns:2;font-size:14px}
+@media print{body{background:#fff}main{padding:0}h2{break-after:avoid}table,tr{break-inside:avoid}}
+</style></head>
+<body><main><h1 id="atelier-tutorial">Atelier tutorial</h1>
+<p>Atelier is your own fashion design studio. You sketch and build garment flats to real measurements, choose real fabrics and colours, draw your own designs, reshape, cut and distress them, see them draped in 3D, and send out tech packs.</p>
+<p>This tutorial goes from installing Atelier to exporting finished work. Part 1 gets you started. Part 2 walks through designing, step by step. Part 3 explains every tool, panel, button and menu, so you can look anything up.</p>
+<p>On a Mac, ⌘ is the Command key, ⇧ is Shift and ⌥ is Option.</p>
+<div class="toc"><span class="toctitle">Contents</span><ul>
+<li><a href="#atelier-tutorial">Atelier tutorial</a></li>
+<li><a href="#part-1-getting-started">Part 1: Getting started</a><ul>
+<li><a href="#1-install-atelier-on-your-mac">1. Install Atelier on your Mac</a></li>
+<li><a href="#2-a-tour-of-the-screen">2. A tour of the screen</a></li>
+<li><a href="#3-your-first-garment-in-two-minutes">3. Your first garment in two minutes</a></li>
+<li><a href="#4-collections-pages-and-saving">4. Collections, pages and saving</a></li>
+</ul>
+</li>
+<li><a href="#part-2-designing-step-by-step">Part 2: Designing, step by step</a><ul>
+<li><a href="#5-start-from-the-library">5. Start from the Library</a></li>
+<li><a href="#6-change-the-measurements">6. Change the measurements</a></li>
+<li><a href="#7-choose-fabric-and-colour">7. Choose fabric and colour</a></li>
+<li><a href="#8-draw-your-own-garment">8. Draw your own garment</a></li>
+<li><a href="#9-reshape-cut-away-and-distress">9. Reshape, cut away and distress</a></li>
+<li><a href="#10-stitches-and-lines">10. Stitches and lines</a></li>
+<li><a href="#11-the-3d-viewer">11. The 3D viewer</a></li>
+<li><a href="#12-garment-photos-to-scale">12. Garment photos to scale</a></li>
+<li><a href="#13-figures-and-croquis">13. Figures and croquis</a></li>
+<li><a href="#14-tech-packs">14. Tech packs</a></li>
+<li><a href="#15-export">15. Export</a></li>
+</ul>
+</li>
+<li><a href="#part-3-reference">Part 3: Reference</a><ul>
+<li><a href="#16-every-tool">16. Every tool</a></li>
+<li><a href="#17-the-properties-panel">17. The Properties panel</a></li>
+<li><a href="#18-the-bottom-panel">18. The bottom panel</a></li>
+<li><a href="#19-menus">19. Menus</a></li>
+<li><a href="#20-keyboard-shortcuts">20. Keyboard shortcuts</a></li>
+<li><a href="#21-tips-and-troubleshooting">21. Tips and troubleshooting</a></li>
+</ul>
+</li>
+</ul>
+</div>
+<hr />
+<h1 id="part-1-getting-started">Part 1: Getting started</h1>
+<h2 id="1-install-atelier-on-your-mac">1. Install Atelier on your Mac</h2>
+<p>You need macOS 12 Monterey or newer, on an Apple silicon or Intel Mac, and an internet connection the first time.</p>
+<ol>
+<li>Unzip <strong>Atelier-Mac-Installer.zip</strong>. You get a folder called <strong>Atelier Installer</strong>.</li>
+<li>Double-click <strong>Install Atelier.command</strong>.</li>
+<li>The first time, macOS may say it can't open the file because it's from an unidentified developer. That's because the installer was made for you, not sold through the App Store. To open it:<ul>
+<li>Right-click (or Control-click) the file and choose <strong>Open</strong>, then click <strong>Open</strong> again.</li>
+<li>On macOS 15 Sequoia or newer, if there's no Open button: click <strong>Done</strong>, open <strong>System Settings › Privacy &amp; Security</strong>, scroll down, click <strong>Open Anyway</strong> next to the message about the installer, then open it again.</li>
+</ul>
+</li>
+<li>A Terminal window shows each step. The installer:<ul>
+<li>checks your Mac;</li>
+<li>downloads the app engine (about 110 MB) and checks it's the official, untouched download;</li>
+<li>builds Atelier and installs it in <strong>Applications</strong>.</li>
+</ul>
+</li>
+<li>When it says <strong>Done</strong>, Atelier opens by itself. Close the Terminal window.</li>
+<li>To keep Atelier handy, drag it from Applications to the Dock.</li>
+</ol>
+<p><strong>To update Atelier,</strong> run a newer installer the same way. Your work and settings are kept.</p>
+<p><strong>To uninstall,</strong> double-click <strong>Uninstall Atelier.command</strong> (right-click › Open the first time). It removes the app, then asks whether to delete Atelier's settings and autosaved work too. Press Return to keep them. Your saved designs (.atelier files), exports and tech packs are never deleted.</p>
+<p><strong>If double-clicking does nothing,</strong> open Terminal (Applications › Utilities), type <code>bash</code> and a space, drag the installer into the window, and press Return.</p>
+<h2 id="2-a-tour-of-the-screen">2. A tour of the screen</h2>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Where</th>
+<th>What it's for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Menu bar</strong></td>
+<td>Top of the screen</td>
+<td>File, Edit, Object, Page, View, Help, plus a <strong>Garment</strong> menu in the Mac app. Every command is listed in Part 3.</td>
+</tr>
+<tr>
+<td><strong>Top bar</strong></td>
+<td>Top of the window</td>
+<td>The collection's name in the middle. On the right: <strong>3D view</strong> (or <strong>3D fitting</strong>), <strong>Tech pack</strong> and <strong>Export</strong>.</td>
+</tr>
+<tr>
+<td><strong>Options bar</strong></td>
+<td>Under the top bar</td>
+<td>Settings for the tool you're using, a hint about how to use it, and <strong>Measurements</strong>, <strong>cm / in</strong>, <strong>Grid</strong>, <strong>Snap</strong> and <strong>Symmetry</strong>.</td>
+</tr>
+<tr>
+<td><strong>Toolbar</strong></td>
+<td>Left edge</td>
+<td>The drawing and editing tools. Hover over a tool to see its name and shortcut key. At the bottom are the fill and stroke colour squares.</td>
+</tr>
+<tr>
+<td><strong>Canvas</strong></td>
+<td>Middle</td>
+<td>Your page, the sheet you design on. Scroll to move around; pinch or ⌘-scroll to zoom.</td>
+</tr>
+<tr>
+<td><strong>Zoom buttons</strong></td>
+<td>Bottom right of the canvas</td>
+<td><strong>−</strong> zooms out, <strong>+</strong> zooms in, the <strong>%</strong> shows the zoom (click it for actual size, 100%), and <strong>Fit</strong> fits the whole page in the window.</td>
+</tr>
+<tr>
+<td><strong>Pages bar</strong></td>
+<td>Under the canvas</td>
+<td>One tab per page in the collection. <strong>+</strong> adds a page.</td>
+</tr>
+<tr>
+<td><strong>Properties</strong></td>
+<td>Right, top</td>
+<td>Settings for whatever is selected, or for the page when nothing is.</td>
+</tr>
+<tr>
+<td><strong>Bottom panel</strong></td>
+<td>Right, bottom</td>
+<td>Four tabs: <strong>Layers</strong>, <strong>Swatches</strong>, <strong>Fabrics</strong> and <strong>Library</strong>.</td>
+</tr>
+<tr>
+<td><strong>Status bar</strong></td>
+<td>Bottom</td>
+<td>The tool, the page size, what's selected, and the zoom level (type a zoom % here).</td>
+</tr>
+</tbody>
+</table>
+<p>The first time you open Atelier, a <strong>Welcome</strong> window lists the basics. Reopen it any time with <strong>Help › Quick start</strong>.</p>
+<h2 id="3-your-first-garment-in-two-minutes">3. Your first garment in two minutes</h2>
+<ol>
+<li>Open the <strong>Library</strong> tab (bottom right).</li>
+<li>Choose <strong>Women</strong>, <strong>Men</strong> or <strong>Unisex</strong>, and a <strong>Size</strong> (XXS to 3XL).</li>
+<li>Click a garment, say a T-shirt. It lands on the page, drawn to its real measurements, with the measurements labelled.</li>
+<li>With it selected, go to <strong>Properties › Material &amp; colour</strong>:<ul>
+<li>pick a material such as <strong>Cotton jersey</strong>;</li>
+<li>click a colour;</li>
+<li>optionally pick a <strong>Print</strong>;</li>
+<li>press <strong>Apply this material</strong>.</li>
+</ul>
+</li>
+<li>Press <strong>⇧⌘F</strong> (or <strong>View in 3D</strong>) to see it draped in that fabric.</li>
+<li>Press <strong>⌘S</strong> to save the collection as a file.</li>
+</ol>
+<h2 id="4-collections-pages-and-saving">4. Collections, pages and saving</h2>
+<ul>
+<li><strong>A collection</strong> is one file holding any number of pages. Its name is in the middle of the top bar; click it to rename.</li>
+<li><strong>⌘S Save</strong> writes a <code>.atelier</code> file. The first time, you choose where. <strong>⇧⌘S Save As…</strong> saves a copy under a new name.</li>
+<li><strong>⌘O Open…</strong> opens a <code>.atelier</code> file. Double-clicking one in Finder opens it too.</li>
+<li><strong>⌘N New collection…</strong> starts fresh. It asks first if you have unsaved changes.</li>
+<li><strong>Autosave:</strong> Atelier also autosaves on your Mac and reopens your last work. Still, save files with ⌘S, so you have copies to back up or share.</li>
+<li><strong>Pages:</strong><ul>
+<li><strong>+</strong> in the pages bar, or <strong>Page › New page</strong>, adds a page;</li>
+<li><strong>Page › Duplicate page as colourway</strong> copies a page so you can try other colours;</li>
+<li><strong>Page › Delete page</strong> removes the current page;</li>
+<li><strong>⌥←</strong> and <strong>⌥→</strong> move between pages.</li>
+</ul>
+</li>
+</ul>
+<hr />
+<h1 id="part-2-designing-step-by-step">Part 2: Designing, step by step</h1>
+<h2 id="5-start-from-the-library">5. Start from the Library</h2>
+<p>The <strong>Library</strong> tab has:</p>
+<ul>
+<li><strong>Women / Men / Unisex:</strong> the fit block the garments are cut to.</li>
+<li><strong>Size:</strong> XXS to 3XL. Garments are graded between sizes.</li>
+<li><strong>Search garments:</strong> type to filter, for example "dress" or "denim".</li>
+<li><strong>+ Custom figure:</strong> build a figure from body measurements (chapter 13).</li>
+<li><strong>3D viewer:</strong> opens the 3D viewer (chapter 11).</li>
+<li><strong>+ Garment photo to scale:</strong> bring in a photo of a garment and measure it (chapter 12).</li>
+<li><strong>Figures:</strong> croquis to draw over, for women, men, non-binary and children. They arrive as faded, locked guide layers.</li>
+<li><strong>Garments by category:</strong> tops, knitwear, activewear, outerwear, dresses, bottoms, skirts, one-pieces, and swim &amp; underwear, more than 70 in all. Click one to add it.</li>
+</ul>
+<p>New garments arrive at the page's scale, so everything on a page is drawn at the same real size.</p>
+<p>Every garment arrives as a <strong>front and back pair</strong>: the front on the left and the back on the right, seen from behind. The back is worked out from the front:</p>
+<ul>
+<li>the neckline rises to a back neck;</li>
+<li>buttons, plackets, flies and front pockets are left off;</li>
+<li>back details are added, such as back pockets and a yoke on jeans, welt pockets on trousers, a yoke and box pleat on shirts, a collar band, and a centre back seam or zip.</li>
+</ul>
+<p>The pair is one garment. Move, colour, measure or reshape the front and the back follows. In 3D, the back view becomes the back of the same garment, not a second one.</p>
+<h2 id="6-change-the-measurements">6. Change the measurements</h2>
+<p>Select a garment. In <strong>Properties › Garment &amp; measurements</strong>:</p>
+<ul>
+<li><strong>Women / Men / Unisex</strong> switches the fit block.</li>
+<li><strong>Size</strong> regrades it, and <strong>cm / in</strong> switches units.</li>
+<li><strong>Measurements (points of measure):</strong> chest width, body length, shoulder, neck, sleeve length and opening, waist, hips, hem, rise, inseam and more. Type a new value and press Return; the drawing redraws to match. Greyed-out measurements follow from the others.</li>
+<li><strong>Real size</strong> shows how big the garment is in real life.</li>
+<li><strong>Show on canvas</strong> turns the measurement labels on the page on or off (or use <strong>Measurements</strong> in the options bar, or <strong>⇧M</strong>).</li>
+<li><strong>Back view</strong> shows or hides the back of the garment next to the front. Tick it on designs made before back views existed to give them one.</li>
+<li><strong>View in 3D</strong> opens it in the 3D viewer.</li>
+<li><strong>Reset</strong> goes back to the standard measurements for the size. It keeps reshaping, cuts and distressing.</li>
+<li><strong>Size chart</strong> shows every measurement in every size, with your changes graded through.</li>
+<li><strong>Cut away / Remove cut-outs</strong>, <strong>Reshape / Clear reshaping</strong>: see chapters 8 and 9.</li>
+</ul>
+<h2 id="7-choose-fabric-and-colour">7. Choose fabric and colour</h2>
+<p><strong>Quickest:</strong> select a garment, then in <strong>Properties › Material &amp; colour</strong>:</p>
+<ol>
+<li><strong>Material</strong> lists real fabrics by family, such as cotton jersey, denim, silk satin, wool suiting and leather.</li>
+<li>Pick a <strong>colour</strong> from the swatches, or click the colour box for any colour.</li>
+<li><strong>Print</strong> is plain by default, or choose stripes, Breton, pinstripe, checks, polka dots and more.</li>
+<li>Press <strong>Apply this material</strong>.</li>
+</ol>
+<p>The card underneath shows the material's fibre, weight, stretch, drape, finish, care and typical uses. The material also decides how the garment drapes in 3D: jersey is soft and clingy, denim is stiff.</p>
+<p><strong>Fabrics tab:</strong> a library of ready fabrics (denim, tartan, gingham, houndstooth, camo, leopard and more).</p>
+<ul>
+<li><strong>+ New fabric</strong> makes a fabric.</li>
+<li><strong>+ From material</strong> makes one from a real material.</li>
+<li><strong>+ From photo/scan</strong> turns a photo of a real fabric into a repeating fabric.</li>
+<li>To apply one, select shapes and click a fabric, or use the <strong>Fill bucket (K)</strong>.</li>
+<li><strong>Edit fabric</strong> changes the name, weave or print, colours, scale and angle.</li>
+</ul>
+<p><strong>Swatches tab:</strong> your collection's colours.</p>
+<ul>
+<li><strong>Fill / Stroke</strong> chooses which one a click changes.</li>
+<li><strong>Collection swatches</strong> are your saved colours; <strong>+ Add current</strong> saves the selected colour.</li>
+<li><strong>Palettes</strong> are seasonal sets; <strong>Add all</strong> saves a whole palette.</li>
+<li><strong>Colour harmony</strong> suggests matching colours: analogous, complementary and more.</li>
+<li><strong>Colourway</strong> lists every colour on the page. Click one to swap it everywhere at once. Duplicate the page first (<strong>Page › Duplicate page as colourway</strong>) to compare colourways side by side.</li>
+</ul>
+<h2 id="8-draw-your-own-garment">8. Draw your own garment</h2>
+<p>You can design a garment that isn't in the Library and still get real measurements, sizes, 3D and a tech pack.</p>
+<ol>
+<li>Draw the <strong>front outline</strong> of the garment with the <strong>Pen (P)</strong>, the <strong>Brush (B)</strong> or any shape. Draw the whole front, both sides, as one closed outline.<ul>
+<li><strong>Tip:</strong> turn on <strong>Symmetry (M)</strong> so both sides come out the same.</li>
+</ul>
+</li>
+<li>Draw any lines inside it that should come with it, such as pockets, seams, stitching or panels.</li>
+<li>Select the outline and the lines inside it. Shift-click to add to the selection.</li>
+<li>Choose <strong>Make into garment…</strong>. It's in the Properties panel, in the <strong>Object</strong> menu, or <strong>Garment › Make Into Garment…</strong> on the Mac.</li>
+<li>In the window that opens:<ul>
+<li><strong>What is it?</strong> Top with sleeves, sleeveless top, dress with sleeves, sleeveless dress, jacket or coat, skirt, trousers or shorts, or jumpsuit. Atelier makes a good first guess.</li>
+<li><strong>Womenswear / Menswear / Unisex</strong> and <strong>Size.</strong></li>
+<li><strong>Chest width</strong> (or <strong>Waist width</strong> for skirts and trousers) is the real flat width. This sets the real size of your drawing. The line below shows the resulting length, and how many of the pattern's key points were found on your drawing.</li>
+<li><strong>Name</strong>, for example "Peplum top".</li>
+</ul>
+</li>
+<li>Click <strong>Make garment</strong>.</li>
+</ol>
+<p>Atelier finds the neck, shoulders, sleeve ends, underarms, hem, waist or crotch on your drawing, and fits a real pattern exactly to your outline. From then on it behaves like any Library garment: measurements you can change, every size, the size chart, the tech pack and 3D. The panel says <strong>Your own design</strong>.</p>
+<h2 id="9-reshape-cut-away-and-distress">9. Reshape, cut away and distress</h2>
+<p>These three tools work on any garment, from the Library or your own. They're kept on the garment, so they:</p>
+<ul>
+<li>follow it through every size;</li>
+<li>survive measurement changes;</li>
+<li>show in 3D;</li>
+<li>can be undone with ⌘Z, or removed later.</li>
+</ul>
+<h3 id="reshape-w">Reshape (W)</h3>
+<p>Drag anywhere on a garment to pull its shape:</p>
+<ul>
+<li><strong>outwards</strong> to widen or flare;</li>
+<li><strong>inwards</strong> to nip in a waist;</li>
+<li><strong>down</strong> to lengthen;</li>
+<li><strong>along an edge</strong> to move it.</li>
+</ul>
+<p>Options bar:</p>
+<ul>
+<li><strong>Brush</strong> size (or <strong>[</strong> and <strong>]</strong>): a small brush makes a local change, a big one a broad, smooth change.</li>
+<li><strong>Mirror both sides</strong>, on by default, keeps the garment symmetrical. Turn it off for asymmetric designs.</li>
+<li><strong>Clear reshaping</strong> goes back to the pattern's own shape and keeps the measurements.</li>
+</ul>
+<h3 id="cut-away-c">Cut away (C)</h3>
+<p>Draw around any part of a garment to remove it: a neckline, a keyhole, a cut-out at the waist, a crop, one shoulder, a slit or a high-low hem.</p>
+<ul>
+<li><strong>Mirror both sides</strong> (options bar) repeats the cut on the other side.</li>
+<li><strong>For a precise cut,</strong> draw the shape with the Pen, Ellipse or Rectangle, select the garment and the shape together, and choose <strong>Cut shape out of garment</strong> (Properties panel or Object menu).</li>
+<li><strong>Remove cut-outs</strong> puts the whole garment back.</li>
+</ul>
+<p>The cut area disappears from the flat and from the 3D garment, and the new edge hangs free. Measurements still describe the garment before cutting.</p>
+<h3 id="distress-d">Distress (D)</h3>
+<p>Paint wear onto <strong>just the parts you choose</strong>. Pick an effect in the options bar:</p>
+<table>
+<thead>
+<tr>
+<th>Effect</th>
+<th>How to use it</th>
+<th>Looks like</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Fade</strong></td>
+<td>Paint</td>
+<td>Soft washed-out areas, like faded denim thighs</td>
+</tr>
+<tr>
+<td><strong>Sand</strong></td>
+<td>Paint</td>
+<td>Grainy abrasion, for knees and seats</td>
+</tr>
+<tr>
+<td><strong>Bleach</strong></td>
+<td>Paint</td>
+<td>Irregular bleach spots and splashes</td>
+</tr>
+<tr>
+<td><strong>Grime</strong></td>
+<td>Paint</td>
+<td>Dirty, worn-in tint at hems, cuffs and seams</td>
+</tr>
+<tr>
+<td><strong>Acid</strong></td>
+<td>Paint</td>
+<td>Marbled acid-wash veins, only where you paint</td>
+</tr>
+<tr>
+<td><strong>Whiskers</strong></td>
+<td>Click (drag for several)</td>
+<td>The faded creases at the hips of worn jeans</td>
+</tr>
+<tr>
+<td><strong>Rip</strong></td>
+<td>Click (drag for several)</td>
+<td>A dark tear with white threads across it</td>
+</tr>
+<tr>
+<td><strong>Hole</strong></td>
+<td>Click (drag for several)</td>
+<td>A real hole through the cloth, with a frayed edge</td>
+</tr>
+<tr>
+<td><strong>Fray</strong></td>
+<td>Drag along an edge</td>
+<td>Loose threads along a hem or raw edge</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Size</strong> (or <strong>[</strong> and <strong>]</strong>) and <strong>Strength</strong> set how big and how strong the effect is.</li>
+<li><strong>Mirror</strong> repeats it on the other side.</li>
+<li><strong>Whole-garment washes</strong> are in <strong>Properties › Wash &amp; wear</strong>: <strong>Faded</strong>, <strong>Acid wash</strong> and <strong>Vintage grime</strong> sliders. Leave them at zero if you only want effects on certain areas.</li>
+<li><strong>Remove distressing</strong> takes all of it off, holes included.</li>
+</ul>
+<h2 id="10-stitches-and-lines">10. Stitches and lines</h2>
+<p><strong>Change a garment's stitching.</strong> Select the garment. In <strong>Properties</strong>, find the <strong>Stitching</strong> section:</p>
+<ul>
+<li><strong>All stitching</strong> changes every stitch line on the garment at once: pick the stitch type from the menu (topstitch, twin needle, triple needle, chain stitch, coverstitch, zigzag, saddle stitch and more), and click the colour square for the thread colour.</li>
+<li>Below it, one row for each kind of stitching on the garment, such as <strong>Hem stitch</strong>, <strong>Pocket stitch</strong> or <strong>Fly</strong>, each with its own stitch type and thread colour. "×2" means a pair, left and right.</li>
+<li>The back view and the 3D view follow, and your choice stays when you change the size or measurements.</li>
+</ul>
+<p>Any line can be a stitch. Select it, then pick a type in <strong>Properties › Stroke</strong>: solid, dashed, topstitch, twin needle, zigzag, overlock, cover stitch, blanket stitch and more. A preview and a short description appear under the menu. Set the <strong>Width</strong> for thicker or finer stitching.</p>
+<h2 id="11-the-3d-viewer">11. The 3D viewer</h2>
+<p>Open it with <strong>⇧⌘F</strong>, <strong>View in 3D</strong> on a selected garment, or <strong>3D view</strong> in the top bar. Garments are cut from your flats, sewn, and draped in their real fabric around an invisible body, so you see the clothes on their own.</p>
+<p><strong>Switching between 2D and 3D.</strong> Press <strong>⇧⌘F</strong> again, or click <strong>← 2D</strong> at the top left of the 3D view, to go back to your flat drawing. Nothing is lost either way:</p>
+<ul>
+<li>Every change made in 3D is already in your design, and the flat on the page shows it.</li>
+<li>The 3D view waits in the background with the garments you were wearing, the camera angle and your brush settings. Switch back and it is exactly as you left it, straight away.</li>
+<li>If you changed a worn garment in 2D (its measurements, material, cut-outs, distressing), the 3D view drapes it again when you come back. With <strong>Show previous shape</strong> ticked, the old shape stays as a pink outline so you can compare.</li>
+<li>A garment you select in 2D before switching is put on in 3D for you.</li>
+</ul>
+<p><strong>Moving around:</strong></p>
+<ul>
+<li>drag the background to turn;</li>
+<li>scroll or pinch to zoom, or use the <strong>−</strong>, <strong>+</strong> and <strong>Fit</strong> buttons at the bottom right (<strong>Fit</strong> frames the garments again);</li>
+<li>click a garment to pick it for editing.</li>
+</ul>
+<p>The <strong>side panel</strong>, from top to bottom:</p>
+<ul>
+<li><strong>Size:</strong> the invisible body's figure (woman, man, non-binary, child) and size, plus <strong>Body measurements</strong> to enter exact ones.</li>
+<li><strong>Wear:</strong> tick the garments to put on. Several layer in dressing order, for example a shirt under a jacket.</li>
+<li><strong>Edit garment:</strong> the picked garment (choose from the list if several are worn):<ul>
+<li><strong>Women / Men / Unisex</strong> and <strong>Size</strong>;</li>
+<li>each measurement, with <strong>−</strong> and <strong>+</strong>;</li>
+<li><strong>material</strong> and <strong>colour</strong>;</li>
+<li><strong>Distress brush:</strong> paint any effect onto the garment, including its <strong>back</strong>. Pick the effect, size, strength and Mirror. <strong>Faded</strong>, <strong>Acid wash</strong> and <strong>Vintage grime</strong> are the whole-garment washes. <strong>Remove distressing</strong> clears them;</li>
+<li><strong>Reshape brush:</strong> drag on the garment to pull its shape, with a live preview. <strong>Mirror both sides</strong> and <strong>Clear reshaping</strong> work as in chapter 9. <strong>Remove cut-outs</strong> appears if the garment has cuts;</li>
+<li><strong>Undo</strong>, <strong>Redo</strong> (⌘Z, ⇧⌘Z) and <strong>Reset</strong>.
+Every change updates your design on the page too.</li>
+</ul>
+</li>
+<li><strong>Pink handles</strong> on the garment: drag the <strong>hem</strong> for length (or inseam), the <strong>cuff</strong> for sleeve length, and the <strong>side</strong> for width.</li>
+<li><strong>Fit:</strong> ease at chest, waist and hips for each garment, from too tight to loose.</li>
+<li><strong>View:</strong><ul>
+<li><strong>Front, ¾, Side, Back</strong> camera angles;</li>
+<li><strong>Turntable</strong> spins the view;</li>
+<li><strong>Fit map</strong> colours the cloth from loose to tight;</li>
+<li><strong>Show previous shape</strong> shows the shape before your last change as a pink outline.</li>
+</ul>
+</li>
+<li><strong>Use it:</strong><ul>
+<li><strong>Drape again</strong> re-runs the drape;</li>
+<li><strong>Add image to page</strong> puts the 3D view on your page;</li>
+<li><strong>Download image</strong> saves it as a PNG.</li>
+</ul>
+</li>
+</ul>
+<h2 id="12-garment-photos-to-scale">12. Garment photos to scale</h2>
+<ol>
+<li><strong>File › Import garment photo (to scale)…</strong>, or <strong>Library › + Garment photo to scale</strong>. Choose a photo taken next to a ruler or tape measure.</li>
+<li>Select the photo and press <strong>Set scale with ruler…</strong>. Draw along the ruler in the photo, then type how long that line is. Leave <strong>Resize the photo to this page's scale</strong> on, so it lines up with Library garments.</li>
+<li>Measure anything on it with the <strong>Measuring tape (U)</strong>.</li>
+<li><strong>Trace over it</strong> locks the photo as a faded layer and switches to the Pen, so you can redraw the garment as an editable flat, then <strong>Make into garment</strong> (chapter 8).</li>
+<li><strong>Add scale bar</strong> puts a ruler on the page, so printed sheets show real size.</li>
+</ol>
+<h2 id="13-figures-and-croquis">13. Figures and croquis</h2>
+<ul>
+<li>The <strong>Library</strong> figures are ready-made croquis to draw over.</li>
+<li><strong>File › Custom figure from measurements…</strong> (or <strong>Library › + Custom figure</strong>) builds one from:<ul>
+<li>height, bust, under-bust, waist, hips, shoulder width, neck, inside leg, upper arm and thigh;</li>
+<li>a starting preset and size;</li>
+<li>bust shape and arm angle;</li>
+<li>skin tone, and hairstyle and colour.</li>
+</ul>
+</li>
+</ul>
+<p><strong>Fashion proportions</strong> draws the longer-legged illustration pose. <strong>Add figure to page</strong> places it to scale as a locked guide layer. Unlock it in <strong>Layers</strong>.</p>
+<h2 id="14-tech-packs">14. Tech packs</h2>
+<p>Press <strong>⇧⌘T</strong> or <strong>Tech pack</strong> in the top bar.</p>
+<ul>
+<li>Fill in style name, designer, season, date, category, description, fabrics, colours, trims &amp; details, and construction notes.</li>
+<li><strong>Fill from garment</strong> copies in the selected garment's details and its <strong>points of measure</strong> table.</li>
+<li><strong>+ Add measurement</strong> adds a row.</li>
+<li><strong>Download PNG</strong> or <strong>Download PDF</strong> saves the sheet; <strong>Done</strong> closes it.</li>
+</ul>
+<h2 id="15-export">15. Export</h2>
+<p>Press <strong>⌘E</strong> or <strong>Export</strong>. Choose:</p>
+<ul>
+<li><strong>PNG</strong>, <strong>JPG</strong>, <strong>PDF</strong> or <strong>SVG</strong> (editable vectors for other apps);</li>
+<li><strong>Resolution</strong>, 1× to 4× (2× is sharp on Retina, 3× is print quality);</li>
+<li><strong>Pages</strong>: this page or the whole collection (PDF puts each page on its own sheet, good for a lookbook or portfolio);</li>
+<li><strong>Transparent background</strong> (PNG);</li>
+<li><strong>Include measurements on garments</strong>.</li>
+</ul>
+<p>Then press <strong>Export</strong>.</p>
+<hr />
+<h1 id="part-3-reference">Part 3: Reference</h1>
+<h2 id="16-every-tool">16. Every tool</h2>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Key</th>
+<th>What it does</th>
+<th>Options bar</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Selection</strong></td>
+<td>V</td>
+<td>Click to select, Shift-click to add, drag to box-select. Drag to move; ⌥-drag duplicates. Drag a corner to scale (Shift keeps proportions); the round handle rotates.</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>Direct selection</strong></td>
+<td>A</td>
+<td>Edit points and curve handles. Double-click a point to switch between smooth and corner; double-click the outline to add a point; ⌥-click a point to delete it.</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>Reshape</strong></td>
+<td>W</td>
+<td>Drag on a garment to pull its shape (chapter 9).</td>
+<td>Brush size, Mirror both sides, Clear reshaping</td>
+</tr>
+<tr>
+<td><strong>Cut away</strong></td>
+<td>C</td>
+<td>Draw around part of a garment to remove it (chapter 9).</td>
+<td>Mirror both sides, Remove cut-outs</td>
+</tr>
+<tr>
+<td><strong>Distress</strong></td>
+<td>D</td>
+<td>Paint fades, sanding, bleach, grime and acid; stamp whiskers, rips and holes; fray edges (chapter 9).</td>
+<td>Effect, Size, Strength, Mirror</td>
+</tr>
+<tr>
+<td><strong>Pen</strong></td>
+<td>P</td>
+<td>Click for corners, drag for curves. Click the first point to close; Return finishes; Esc cancels.</td>
+<td>Stroke width and line type</td>
+</tr>
+<tr>
+<td><strong>Brush</strong></td>
+<td>B</td>
+<td>Draw freehand.</td>
+<td>Brush presets, Size, Smooth, Opacity, Fill closed shapes</td>
+</tr>
+<tr>
+<td><strong>Rectangle</strong></td>
+<td>R</td>
+<td>Drag to draw. Shift makes a square, ⌥ draws from the centre, a click makes 120×120.</td>
+<td>Stroke width and type</td>
+</tr>
+<tr>
+<td><strong>Ellipse</strong></td>
+<td>E</td>
+<td>Drag to draw. Shift makes a circle; ⌥ draws from the centre.</td>
+<td>Stroke width and type</td>
+</tr>
+<tr>
+<td><strong>Line</strong></td>
+<td>L</td>
+<td>Drag to draw. Shift snaps to 45°.</td>
+<td>Stroke width and type</td>
+</tr>
+<tr>
+<td><strong>Type</strong></td>
+<td>T</td>
+<td>Click to type; click existing text to edit; Esc finishes.</td>
+<td>Font, size, weight</td>
+</tr>
+<tr>
+<td><strong>Fill bucket</strong></td>
+<td>K</td>
+<td>Click a shape to fill it with the current colour or fabric.</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>Eyedropper</strong></td>
+<td>I</td>
+<td>Click a shape to copy its fill and stroke. With something selected, the selection takes the style.</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>Measuring tape</strong></td>
+<td>U</td>
+<td>Drag to measure in real cm or inches; Shift snaps to 45°.</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>Hand</strong></td>
+<td>H</td>
+<td>Drag to move around the page. Holding Space does the same with any tool.</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>Zoom</strong></td>
+<td>Z</td>
+<td>Click to zoom in; ⌥-click to zoom out.</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Options bar, always there:</strong></p>
+<ul>
+<li><strong>Measurements</strong> (⇧M) shows the measurement labels on garments;</li>
+<li><strong>cm / in</strong> switches units;</li>
+<li><strong>Grid</strong> (⌘');</li>
+<li><strong>Snap</strong> to grid;</li>
+<li><strong>Symmetry</strong> (M) mirrors drawing across the page centre.</li>
+</ul>
+<p><strong>Colour squares</strong> (bottom of the toolbar): the front square is the fill, the back one the stroke. <strong>X</strong> swaps which one you're editing.</p>
+<h2 id="17-the-properties-panel">17. The Properties panel</h2>
+<p><strong>With nothing selected (the page):</strong></p>
+<ul>
+<li><strong>Page:</strong> name, size preset (Letter, A4, A3, tabloid, landscape…), width and height, and background colour.</li>
+<li><strong>Measurements:</strong><ul>
+<li>units;</li>
+<li><strong>Page scale</strong>: how many pixels make 1 cm. The first garment or figure you add sets it;</li>
+<li><strong>Show measurements on garments</strong>.</li>
+</ul>
+</li>
+<li><strong>New shapes use:</strong> the fill and stroke that new shapes get.</li>
+</ul>
+<p><strong>With something selected:</strong></p>
+<ul>
+<li><strong>Name</strong> and type.</li>
+<li><strong>Transform:</strong><ul>
+<li><strong>X, Y, W, H</strong> for position and size;</li>
+<li><strong>Rotate</strong>;</li>
+<li><strong>flip horizontal / flip vertical</strong>, <strong>rotate 90°</strong>;</li>
+<li>the <strong>align</strong> buttons (left, centre, right, top, middle, bottom, distribute). One object aligns to the page; several align to each other.</li>
+</ul>
+</li>
+<li><strong>Garment &amp; measurements:</strong> for garments (chapter 6).</li>
+<li><strong>Stitching:</strong> for garments: the stitch type and thread colour of every kind of stitching (chapter 10).</li>
+<li><strong>Wash &amp; wear:</strong> for garments (chapter 9).</li>
+<li><strong>Make into garment…:</strong> when a drawn outline is selected (chapter 8).</li>
+<li><strong>Cut shape out of garment:</strong> when a garment and shapes are selected together.</li>
+<li><strong>Material &amp; colour:</strong> chapter 7.</li>
+<li><strong>Fill:</strong> <strong>None</strong>, <strong>Colour</strong>, <strong>Fabric</strong> or <strong>Gradient</strong>.</li>
+<li><strong>Stroke:</strong> <strong>On</strong>, colour, <strong>Width</strong>, and the line or stitch type (chapter 10).</li>
+<li><strong>Corners:</strong> the corner radius, for rectangles.</li>
+<li><strong>Image adjustments:</strong> brightness, contrast, saturation and more, plus scale tools, for photos.</li>
+<li><strong>Appearance:</strong> <strong>Opacity</strong>, <strong>Blend</strong> mode, <strong>Drop shadow</strong>, <strong>Blur</strong>.</li>
+<li><strong>Buttons:</strong> <strong>Duplicate</strong>, <strong>Group / Ungroup</strong>, <strong>To front</strong>, <strong>To back</strong>, <strong>Delete</strong>.</li>
+</ul>
+<h2 id="18-the-bottom-panel">18. The bottom panel</h2>
+<ul>
+<li><strong>Layers:</strong><ul>
+<li>every object on the page, top to bottom;</li>
+<li>the buttons at the top <strong>group</strong>, move <strong>up</strong> or <strong>down</strong>, and <strong>delete</strong>;</li>
+<li>the <strong>eye</strong> hides or shows; the <strong>lock</strong> stops something being clicked;</li>
+<li><strong>▸</strong> opens a group to see its pieces.</li>
+</ul>
+</li>
+<li><strong>Swatches</strong>, <strong>Fabrics</strong> and <strong>Library</strong>: see chapters 5 and 7.</li>
+</ul>
+<h2 id="19-menus">19. Menus</h2>
+<table>
+<thead>
+<tr>
+<th>Menu</th>
+<th>Commands</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>File</strong></td>
+<td>New collection ⌘N · Open ⌘O · Save ⌘S · Save as ⇧⌘S · Place image ⇧⌘P · Import garment photo (to scale) · Add ruler scale bar · Custom figure from measurements · switch 2D / 3D ⇧⌘F · Export ⌘E · Tech pack ⇧⌘T</td>
+</tr>
+<tr>
+<td><strong>Edit</strong></td>
+<td>Undo ⌘Z · Redo ⇧⌘Z · Cut ⌘X · Copy ⌘C · Paste ⌘V · Duplicate ⌘D · Delete ⌫ · Select all ⌘A · Deselect ⇧⌘A</td>
+</tr>
+<tr>
+<td><strong>Object</strong></td>
+<td>Group ⌘G · Ungroup ⇧⌘G · Bring to front ⇧⌘] · Bring forward ⌘] · Send backward ⌘[ · Send to back ⇧⌘[ · Flip horizontal ⇧H · Flip vertical ⇧V · Rotate 90° · Convert to editable path · Make into garment · Cut shape out of garment · Lock ⌘2 · Unlock all ⌥⌘2 · Hide ⌘3 · Show all ⌥⌘3</td>
+</tr>
+<tr>
+<td><strong>Page</strong></td>
+<td>New page · Duplicate page as colourway · Delete page · Previous page ⌥← · Next page ⌥→</td>
+</tr>
+<tr>
+<td><strong>View</strong></td>
+<td>Zoom in ⌘+ · Zoom out ⌘− · Fit page ⌘0 · Actual size ⌘1 · Show grid ⌘' · Snap to grid ⇧⌘' · Symmetry drawing M · Measurements ⇧M</td>
+</tr>
+<tr>
+<td><strong>Garment</strong> (Mac app)</td>
+<td>Make into garment · Cut shape out of garment · Reshape tool · Cut away tool · Distress tool · Clear reshaping · Remove cut-outs · Remove distressing</td>
+</tr>
+<tr>
+<td><strong>Help</strong></td>
+<td>Atelier tutorial · Keyboard shortcuts ? · Quick start</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Right-click</strong> on the canvas for a quick menu: copy, duplicate, group, ungroup, bring to front, send to back, flip, lock, delete.</p>
+<h2 id="20-keyboard-shortcuts">20. Keyboard shortcuts</h2>
+<table>
+<thead>
+<tr>
+<th>Keys</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>V · A · W · C · D</td>
+<td>Selection · Direct selection · Reshape · Cut away · Distress</td>
+</tr>
+<tr>
+<td>P · B · R · E · L · T</td>
+<td>Pen · Brush · Rectangle · Ellipse · Line · Type</td>
+</tr>
+<tr>
+<td>K · I · U · H · Z</td>
+<td>Fill bucket · Eyedropper · Measuring tape · Hand · Zoom</td>
+</tr>
+<tr>
+<td>[ and ]</td>
+<td>Smaller and bigger brush (Brush, Reshape, Distress)</td>
+</tr>
+<tr>
+<td>M · ⇧M · X</td>
+<td>Symmetry · Measurements on garments · Swap fill and stroke</td>
+</tr>
+<tr>
+<td>Arrow keys</td>
+<td>Nudge by 1 (Shift: by 10)</td>
+</tr>
+<tr>
+<td>Space-drag</td>
+<td>Move around the page</td>
+</tr>
+<tr>
+<td>⌘Z · ⇧⌘Z</td>
+<td>Undo · Redo</td>
+</tr>
+<tr>
+<td>⌘C · ⌘X · ⌘V · ⌘D · ⌫</td>
+<td>Copy · Cut · Paste · Duplicate · Delete</td>
+</tr>
+<tr>
+<td>⌘G · ⇧⌘G</td>
+<td>Group · Ungroup</td>
+</tr>
+<tr>
+<td>⌘] · ⌘[ (add ⇧)</td>
+<td>Forward · Backward (to front · to back)</td>
+</tr>
+<tr>
+<td>⌘+ · ⌘− · ⌘0 · ⌘1</td>
+<td>Zoom in · Zoom out · Fit page · Actual size</td>
+</tr>
+<tr>
+<td>⌘S · ⇧⌘S · ⌘O · ⌘N</td>
+<td>Save · Save as · Open · New</td>
+</tr>
+<tr>
+<td>⌘E · ⇧⌘T · ⇧⌘F</td>
+<td>Export · Tech pack · switch between 2D and 3D</td>
+</tr>
+<tr>
+<td>?</td>
+<td>Shortcut list</td>
+</tr>
+</tbody>
+</table>
+<h2 id="21-tips-and-troubleshooting">21. Tips and troubleshooting</h2>
+<ul>
+<li><strong>Measurements disappeared from a garment:</strong> its outline was edited point by point with Direct selection. Press <strong>Reset</strong> to rebuild it. For shape changes that keep measurements, use <strong>Reshape (W)</strong> instead.</li>
+<li><strong>Make into garment found only a few points:</strong> draw the outline as one closed shape covering both sides, with clear corners at the sleeve ends, underarms and hem. Then check <strong>What is it?</strong></li>
+<li><strong>A cut or effect went wrong:</strong> ⌘Z undoes the last one. <strong>Remove cut-outs</strong>, <strong>Clear reshaping</strong> and <strong>Remove distressing</strong> remove them all.</li>
+<li><strong>3D looks odd after big changes:</strong> press <strong>Drape again</strong>.</li>
+<li><strong>The 3D viewer is slow:</strong> wear fewer garments at once, and turn off Turntable.</li>
+<li><strong>Keep your work safe:</strong> Atelier autosaves, but save <code>.atelier</code> files with ⌘S and back them up.</li>
+<li><strong>Printing at real size:</strong> add a scale bar (<strong>File › Add ruler scale bar</strong>) and export a PDF at 3×.</li>
+</ul></main></body></html>

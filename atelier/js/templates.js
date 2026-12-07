@@ -585,10 +585,24 @@
   };
 
   /* build a garment: children in cm plus measuring metadata */
-  T.build = (tpl, fit = 'unisex', size = 'M', adj = {}) => {
+  /* shape (optional): a garment's own changes on top of the template —
+     morph (an outline drawn by hand, see Freeform), plain (body only), extras (lines drawn on it), warp (reshape pulls) */
+  T.build = (tpl, fit = 'unisex', size = 'M', adj = {}, shape = null) => {
     if (tpl.croquis) return { kids: tpl.croquis(), meta: null };
     const p = T.params(tpl, fit, size, adj);
     const r = tpl.gen(p, A.clone(Object.assign({}, tpl.o, { buttonsTo: p.buttonsTo || tpl.o.buttonsTo, lapelY: p.lapelY })));
+    if (shape) {
+      if (shape.plain) r.kids = r.kids.filter((k) => k.role === 'body');
+      const F0 = T.frame(r.kids);
+      if (shape.morph) T.morphKids(r.kids, shape.morph, F0);
+      if (shape.extras) for (const x of shape.extras) r.kids.push(T.denorm(A.clone(x), F0));
+      const Fm = T.frame(r.kids);
+      if (shape.warp && shape.warp.length) T.warpKids(r.kids, shape.warp);
+      const wsh = shape.wash;
+      if (wsh && (wsh.fade > 0 || wsh.acid > 0 || wsh.grime > 0)) r.kids.push(T.washKid(r.kids, wsh));
+      if (shape.wear && shape.wear.length) r.kids.push(...T.wearKids(shape.wear, shape.warp || [], Fm));
+      if (shape.cuts && shape.cuts.length) r.kids.push(...T.cutKids(shape.cuts, shape.warp || [], Fm));
+    }
     return { kids: r.kids, meta: { tpl: tpl.id, fit, size, adj: { ...adj }, n: r.H.p.length, idx: r.H.i, poms: r.poms, params: p } };
   };
 
@@ -615,12 +629,115 @@
       .filter(Boolean);
   };
 
+  /* ---------- free-form reshaping ----------
+     A reshape is a list of soft brush pulls. Each pull is anchored relative to the garment's own frame
+     (u across from the centre line, v down from the top, as fractions of half-width and height), so the
+     same reshape follows the garment through every size. d is the pull in cm, r the brush radius in cm,
+     sym mirrors it across the centre line. Everything (outline, seams, buttons, stitching) moves together. */
+  T.frame = (kids) => {
+    const bd = kids.find((c) => c.role === 'body');
+    const pts = bd ? bd.nodes : [];
+    if (!pts.length) return { hx: 1, y0: 0, h: 1 };
+    let hx = 0, y0 = Infinity, y1 = -Infinity;
+    for (const n of pts) { hx = Math.max(hx, Math.abs(n.x)); y0 = Math.min(y0, n.y); y1 = Math.max(y1, n.y); }
+    return { hx: hx || 1, y0, h: y1 - y0 || 1 };
+  };
+  const brushW = (dx, dy, r) => { const t2 = (dx * dx + dy * dy) / (r * r); return t2 < 1 ? (1 - t2) * (1 - t2) : 0; };
+  /* displacement of point (x, y) by one pull already placed in cm: {cx, cy, dx, dy, r, sym} */
+  T.pullAt = (op, x, y) => {
+    const r = Math.max(op.r, Math.hypot(op.dx, op.dy) / 0.55); // big pulls widen the brush so the cloth never folds over
+    const w1 = brushW(x - op.cx, y - op.cy, r);
+    if (!op.sym) return { x: w1 * op.dx, y: w1 * op.dy };
+    const w2 = brushW(x + op.cx, y - op.cy, r), k = Math.max(1, w1 + w2);
+    return { x: (w1 * op.dx - w2 * op.dx) / k, y: (w1 * op.dy + w2 * op.dy) / k };
+  };
+  /* a hand-drawn outline: the body's right-half nodes (with their curve handles) as offsets from the pattern's */
+  const unF = (F, u, v) => ({ x: u * F.hx, y: F.y0 + v * F.h });
+  T.morphKids = (kids, morph, F) => {
+    const bd = kids.find((c) => c.role === 'body');
+    const n = morph.nodes.length;
+    if (!bd || bd.nodes.length !== n * 2 - 2) return kids;
+    const mirror = (q) => q && { x: -q.x, y: q.y };
+    // offsets (cm) from the pattern's own points, scaled with the size
+    const kx = morph.ref ? F.hx / morph.ref.hx : 1, ky = morph.ref ? F.h / morph.ref.h : 1;
+    const R = morph.nodes.map(([dx, dy, hx, hy, ox, oy], i) => {
+      const t = bd.nodes[i], q = { x: t.x + dx * kx, y: t.y + dy * ky };
+      return { ...q, hi: hx == null ? null : { x: q.x + hx * kx, y: q.y + hy * ky }, ho: ox == null ? null : { x: q.x + ox * kx, y: q.y + oy * ky } };
+    });
+    R[0].x = 0; R[n - 1].x = 0;
+    if (R[0].ho) R[0].hi = mirror(R[0].ho);
+    if (R[n - 1].hi) R[n - 1].ho = mirror(R[n - 1].hi);
+    const out = R.slice();
+    for (let i = n - 2; i >= 1; i--) out.push({ x: -R[i].x, y: R[i].y, hi: mirror(R[i].ho), ho: mirror(R[i].hi) });
+    bd.nodes = out.map((q) => ({ x: q.x, y: q.y, hi: q.hi || undefined, ho: q.ho || undefined }));
+    return kids;
+  };
+  /* lines drawn on a hand-made garment are stored in frame units too, so they scale with the size */
+  T.denorm = (o, F) => {
+    if (o.type === 'path') o.nodes = o.nodes.map((nd) => ({ ...unF(F, nd.x, nd.y), hi: nd.hi && unF(F, nd.hi.x, nd.hi.y), ho: nd.ho && unF(F, nd.ho.x, nd.ho.y) }));
+    else if (o.type === 'ellipse') { const c = unF(F, o.cx, o.cy); Object.assign(o, { cx: c.x, cy: c.y, rx: o.rx * F.hx, ry: o.ry * F.h }); }
+    return o;
+  };
+  /* cut-outs: polygons in frame units, drawn after `after` reshape pulls (later pulls move them too) */
+  T.cutKids = (cuts, warp, F) => {
+    const out = [];
+    for (const c of cuts) {
+      const later = warp.slice(c.after || 0).map((w) => T.placePull(w, F));
+      const pts = c.pts.map(([u, v]) => {
+        let q = unF(F, u, v);
+        for (const op of later) { const d = T.pullAt(op, q.x, q.y); q = { x: q.x + d.x, y: q.y + d.y }; }
+        return q;
+      });
+      const mk = (P) => A.newObj('path', { name: 'Cut-out', role: 'cut', closed: true, nodes: P, fill: { type: 'none' }, stroke: { color: '#1a1a1a', width: 3, dash: 'solid' } });
+      out.push(mk(pts));
+      if (c.sym) out.push(mk(pts.map((q) => ({ x: -q.x, y: q.y })).reverse()));
+    }
+    return out;
+  };
+  /* distressing: strokes and stamps in frame units → "wear" pieces (see Distress). The first n nodes are
+     the stroke, the last marks one brush radius, so the piece scales and moves like any other. */
+  const wearPiece = (name, pts, rcm, wear) =>
+    A.newObj('path', { name, role: 'wear', closed: false, nodes: [...pts, { x: pts[0].x + rcm, y: pts[0].y }], fill: { type: 'none' }, stroke: { color: 'none', width: 0, dash: 'solid' }, wear: { ...wear, n: pts.length } });
+  T.wearKids = (items, warp, F) => {
+    const out = [];
+    for (const it of items) {
+      const later = warp.slice(it.after || 0).map((w) => T.placePull(w, F));
+      const pts = it.pts.map(([u, v]) => {
+        let q = unF(F, u, v);
+        for (const op of later) { const d = T.pullAt(op, q.x, q.y); q = { x: q.x + d.x, y: q.y + d.y }; }
+        return q;
+      });
+      const name = it.kind[0].toUpperCase() + it.kind.slice(1);
+      const side = it.side === 'back' ? 'back' : undefined, nm = side ? name + ' (back)' : name;
+      out.push(wearPiece(nm, pts, it.r, { kind: it.kind, s: it.s, seed: it.seed, side }));
+      if (it.sym) out.push(wearPiece(nm, pts.map((q) => ({ x: -q.x, y: q.y })), it.r, { kind: it.kind, s: it.s, seed: (it.seed || 1) + 11, side }));
+    }
+    return out;
+  };
+  T.washKid = (kids, wash) => {
+    const bd = kids.find((c) => c.role === 'body'), b = T.bounds([bd]);
+    return wearPiece('Wash', [{ x: b.x - 2, y: b.y - 2 }, { x: b.x + b.w + 2, y: b.y + b.h + 2 }], 1, { kind: 'wash', fade: wash.fade || 0, acid: wash.acid || 0, grime: wash.grime || 0, seed: wash.seed || 7 });
+  };
+  T.placePull = (op, F) => ({ cx: op.u * F.hx, cy: F.y0 + op.v * F.h, dx: op.dx, dy: op.dy, r: op.r, sym: op.sym });
+  T.warpKids = (kids, warp) => {
+    const F = T.frame(kids);
+    for (const w of warp) {
+      const op = T.placePull(w, F);
+      const mv = (q) => { if (!q) return q; const d = T.pullAt(op, q.x, q.y); return { ...q, x: q.x + d.x, y: q.y + d.y }; };
+      for (const o of kids) {
+        if (o.type === 'path') o.nodes = o.nodes.map((n) => ({ ...mv(n), hi: n.hi && mv(n.hi), ho: n.ho && mv(n.ho) }));
+        else if (o.type === 'ellipse') { const c = mv({ x: o.cx, y: o.cy }); o.cx = c.x; o.cy = c.y; }
+      }
+    }
+    return kids;
+  };
+
   /* size chart: every POM across a list of sizes (cm) */
   T.chart = (g, sizes) => {
     const tpl = T.get(g.tpl);
     if (!tpl) return null;
     const cols = sizes.map((s) => {
-      const r = T.build(tpl, g.fit, s, g.adj || {});
+      const r = T.build(tpl, g.fit, s, g.adj || {}, g);
       return T.measure(r.kids, r.meta, 1);
     });
     return (cols[0] || []).map((pm, i) => ({ label: pm.label, values: cols.map((c) => (c[i] ? c[i].value : null)) }));
@@ -642,6 +759,130 @@
     for (const o of objs) {
       if (o.type === 'path') o.nodes = o.nodes.map((n) => ({ x: n.x * s, y: n.y * s, hi: sc(n.hi), ho: sc(n.ho) }));
       if (o.type === 'ellipse') Object.assign(o, { cx: o.cx * s, cy: o.cy * s, rx: o.rx * s, ry: o.ry * s });
+    }
+    return objs;
+  };
+
+  /* ---------------- the back of a garment ----------------
+     Built from the front flat as it stands (measurements, reshaping, cut-outs, colours): the
+     neckline rises to a back neck, front-only details go, and the usual back details are added.
+     Returned in the front's own coordinates, not mirrored: the 3D view uses it as the back panel,
+     and the page shows it mirrored, as seen from behind. */
+  const FRONT_ONLY = /button|placket|^fly|zip|lapel|collar edge|collar fold|^collar( [rl])?$|hood opening|pocket|flap|welt|pouch|kangaroo|^bib|^cup|^tie|^bow|wrap edge|v band|coin|buckle|aglet|drawcord|eyelet|waistband tab|^snap/i;
+  const NO_CB_SEAM = /brief|bikini|boxer|swim|legging|bikeshort|circle|pleated|kilt|wrapskirt/;
+  T.backKids = (kids, G) => {
+    const k = 1 / G.cm; // group units per cm
+    const tpl = T.get(G.tpl);
+    const names = new Set(kids.map((c) => c.name || ''));
+    const has = (re) => [...names].some((n) => re.test(n));
+    const front = kids.filter((c) => c.role !== 'back');
+    const keep = front.filter((c) => {
+      if (c.role === 'body' || c.role === 'cut') return true;
+      if (c.role === 'wear') return !!c.wear && (c.wear.kind === 'wash' || c.wear.kind === 'holering' || c.wear.side === 'back');
+      return !FRONT_ONLY.test(c.name || '');
+    });
+    const out = T.scaleObjs(A.clone(keep), G.cm); // to cm
+    out.forEach((c) => { if (c.role === 'wear' && c.wear) delete c.wear.side; });
+    const bd = out.find((c) => c.role === 'body');
+    if (!bd) return T.scaleObjs(out, k);
+    const at = (name) => (G.idx && G.idx[name] != null && bd.nodes[G.idx[name]]) || null;
+    const xAt = (y) => {
+      let best = 0;
+      const N = bd.nodes;
+      for (let i = 0; i < N.length; i++) {
+        const a = N[i], b = N[(i + 1) % N.length];
+        if ((a.y - y) * (b.y - y) <= 0 && a.y !== b.y) { const x = a.x + ((y - a.y) / (b.y - a.y)) * (b.x - a.x); if (x > best) best = x; }
+      }
+      return best;
+    };
+    const line = (name, pts, style) => path(name, A.P(pts), false, style, false);
+    const curve = (name, pts, style) => path(name, A.P(pts), false, style, true);
+    const shape = (name, pts, style) => path(name, A.P(pts), true, style, false);
+    const mirrorPair = (name, pts, style, closedShape) => [(closedShape ? shape : line)(name + ' R', pts, style), (closedShape ? shape : line)(name + ' L', mir(pts), style)];
+    const seamStyle = { fill: { type: 'none' }, stroke: { ...A.clone(bd.stroke || sDetail.stroke), width: Math.max(0.8, ((bd.stroke || {}).width || 2) * 0.6) } };
+    // back-only stitching uses the garment's own thread and stitch (from the stitching panel)
+    const st0 = front.find((c) => c.type === 'path' && /stitch/i.test(c.name || '') && c.stroke && c.stroke.color !== 'none');
+    const stitch = st0 ? { fill: { type: 'none' }, stroke: A.clone(st0.stroke) } : A.clone(sStitch);
+    const pocketStyle = { fill: A.clone(bd.fill || sPiece.fill), stroke: { ...A.clone(bd.stroke || sPiece.stroke), width: Math.max(1, ((bd.stroke || {}).width || 2) * 0.7) } };
+    const add = [];
+    const NP = at('NP'), CF = at('CF');
+    let backNeckY = null;
+    if (NP && CF && CF.y > NP.y + 0.5) {
+      // raise the neckline: the back neck sits just below the neck point
+      const D = CF.y - NP.y, Dk = Math.min(D, Math.max(1.5, Math.min(3.5, D * 0.25))), nx = Math.abs(NP.x);
+      backNeckY = NP.y + Dk;
+      // the neck curve is squashed up; bands just below it (neckbands, ribs) move up whole, keeping
+      // their width; further down the shift fades out
+      const sh = D - Dk, B1 = 3.5, B2 = Math.max(6, sh * 1.6);
+      const f = (d) => (d <= 0 ? d : d <= D ? (d * Dk) / D : d <= D + B1 ? d - sh : d <= D + B1 + B2 ? d - sh * (1 - (d - D - B1) / B2) : d);
+      const mapP = (p) => {
+        if (!p) return p;
+        const w = A.clamp((nx * 1.1 - Math.abs(p.x)) / (nx * 0.2), 0, 1);
+        const d = p.y - NP.y;
+        return { ...p, y: p.y + (f(d) - d) * w };
+      };
+      for (const c of out) {
+        if (c.type === 'path') c.nodes = c.nodes.map((n) => ({ ...mapP(n), hi: mapP(n.hi), ho: mapP(n.ho) }));
+        if (c.type === 'ellipse') c.cy = mapP({ x: c.cx, y: c.cy }).y;
+      }
+    }
+    const HE = at('HE') || at('CH');
+    const hemY = HE ? HE.y : Math.max(...bd.nodes.map((n) => n.y));
+    if (tpl && tpl.block === 'top' && NP && backNeckY != null) {
+      const nx = Math.abs(NP.x);
+      // a collar seen from behind: a band standing up round the back neck
+      if (has(/^collar|lapel/i)) {
+        const N = 10, bot = [], top = [];
+        for (let i = 0; i <= N; i++) {
+          const t = i / N, x = -nx * 1.15 + 2 * nx * 1.15 * t, sag = 1 - (2 * t - 1) ** 2;
+          bot.push([x, NP.y + 0.8 + (backNeckY - NP.y + 0.8) * sag]);
+          top.push([x * 0.96, NP.y - 3.2 + 0.6 * sag]);
+        }
+        add.push(shape('Back collar', bot.concat(top.reverse()), pocketStyle));
+      }
+      // shirts and shirt jackets: a back yoke; tailored coats: a centre back seam
+      if (/shirt|blouse|chore|denimjacket/.test(G.tpl) && !/tshirt|sweatshirt|trainingtee/.test(G.tpl) && !has(/lapel/i)) {
+        const y = NP.y + 9, x = xAt(y);
+        if (x > 0) add.push(line('Back yoke', [[-x, y], [x, y]], seamStyle), line('Back yoke stitch', [[-x, y + 0.6], [x, y + 0.6]], stitch));
+        add.push(line('Box pleat R', [[1.5, y], [1.5, y + 6]], seamStyle), line('Box pleat L', [[-1.5, y], [-1.5, y + 6]], seamStyle));
+      } else if (has(/lapel/i) || /trench|overcoat|blazer|parka/.test(G.tpl)) {
+        add.push(line('Centre back seam', [[0, backNeckY], [0, hemY]], seamStyle));
+      }
+    }
+    const WT = at('WT'), CR = at('CR');
+    if (tpl && (tpl.block === 'bottom' || tpl.block === 'skirt') && WT) {
+      const wb = out.find((c) => /^waistband$/i.test(c.name || '') && c.type === 'path');
+      const wbY = wb ? Math.max(...wb.nodes.map((n) => n.y)) : WT.y + 4;
+      const denim = has(/coin pocket/i) || /jean|denim|skinny|flare/.test(G.tpl);
+      if (tpl.block === 'bottom' && CR && !NO_CB_SEAM.test(G.tpl)) add.push(line('Centre back seam', [[0, wbY], [0, CR.y]], seamStyle));
+      if (tpl.block === 'skirt' && !NO_CB_SEAM.test(G.tpl)) {
+        add.push(line('Centre back seam', [[0, wbY], [0, hemY]], seamStyle), line('Centre back zip', [[0, wbY], [0, wbY + 18]], { fill: { type: 'none' }, stroke: { color: INK, width: 1.4, dash: 'dotted' } }));
+      }
+      if (denim) {
+        const yS = wbY + 4, yC = wbY + 7.5, xs = xAt(yS);
+        if (xs > 0) add.push(curve('Back yoke', [[-xs, yS], [0, yC], [xs, yS]], seamStyle), curve('Back yoke stitch', [[-xs, yS + 0.6], [0, yC + 0.6], [xs, yS + 0.6]], stitch));
+        const top = yC + 1.5, cx = Math.max(7, xAt(top + 7) * 0.48), hw = 6.5, h = 14;
+        const pk = [[cx - hw, top], [cx + hw, top], [cx + hw * 0.92, top + h - 2], [cx, top + h], [cx - hw * 0.92, top + h - 2]];
+        add.push(...mirrorPair('Back pocket', pk, pocketStyle, true));
+        add.push(...mirrorPair('Back pocket stitch', [[cx - hw + 0.6, top + 1.2], [cx + hw - 0.6, top + 1.2]], stitch));
+      } else if (tpl.block === 'bottom' && has(/pocket/i) && !/jogger|track|sweat|cargo/.test(G.tpl) && !NO_CB_SEAM.test(G.tpl)) {
+        const y = wbY + 6.5, cx = Math.max(6, xAt(y + 4) * 0.48), hw = 6;
+        add.push(...mirrorPair('Back welt', [[cx - hw, y], [cx + hw, y], [cx + hw, y + 1], [cx - hw, y + 1]], pocketStyle, true));
+        add.push(...mirrorPair('Back welt button', [[cx - 0.6, y + 2.2], [cx + 0.6, y + 2.2]], seamStyle));
+      }
+    }
+    // effects and cut edges stay on top of the new details
+    const tail = out.filter((c) => c.role === 'wear' || c.role === 'cut');
+    const res = out.filter((c) => c.role !== 'wear' && c.role !== 'cut').concat(add, tail);
+    return T.scaleObjs(res, k);
+  };
+  /* the same, mirrored as seen from behind, for the page */
+  T.mirrorObjs = (objs) => {
+    const mx = (p) => p && { ...p, x: -p.x };
+    for (const o of objs) {
+      if (o.type === 'path') o.nodes = o.nodes.map((n) => ({ ...mx(n), hi: mx(n.hi), ho: mx(n.ho) }));
+      if (o.type === 'ellipse') o.cx = -o.cx;
+      if (o.type === 'group') T.mirrorObjs(o.children);
     }
     return objs;
   };

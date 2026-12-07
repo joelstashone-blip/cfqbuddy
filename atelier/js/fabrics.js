@@ -324,7 +324,7 @@
     const colors = print && print !== 'none' ? [color, printColor || '#1a1a1a', A.isDark(color) ? '#f4efe6' : '#1a1a1a'] : [color, color, color];
     let f = doc.fabrics.find((x) => x.material === matId && x.kind === kind && x.colors[0].toLowerCase() === color.toLowerCase() && (!print || print === 'none' || (x.colors[1] || '').toLowerCase() === (printColor || '#1a1a1a').toLowerCase()));
     if (!f) {
-      const pname = print && print !== 'none' ? ' ' + F.kinds[print].label.toLowerCase() : '';
+      const pname = print && print !== 'none' ? ' ' + (F.kinds[print] || { label: print }).label.toLowerCase() : '';
       f = { id: 'f' + A.uid(), name: `${F.colorName(color)}${pname} ${m.name.toLowerCase()}`.replace(/^./, (c) => c.toUpperCase()), kind, colors, scale: 1, angle: 0, material: matId };
       doc.fabrics.push(f);
     }

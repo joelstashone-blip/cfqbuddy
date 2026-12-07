@@ -62,7 +62,8 @@ input[type=checkbox] { accent-color: var(--accent); }
 #optionsbar output { width: 26px; color: var(--ink); }
 #optionsbar input[type=range] { width: 90px; }
 .ob-title { font-weight: 600; }
-.hint { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.hint { color: var(--muted); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+#optionsbar > *:not(.hint):not(.grow) { flex-shrink: 0; }
 .grow { flex: 1; }
 .seg { display: inline-flex; background: #1b1b1f; border: 1px solid var(--line); border-radius: 7px; padding: 2px; gap: 2px; }
 .seg button { padding: 3px 9px; border-radius: 5px; color: #c9c9d2; text-transform: capitalize; }
@@ -255,6 +256,8 @@ label.sw input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 
 /* ---- measurements, ruler, garments, materials ---- */
 .ov-ruler { stroke: var(--accent); stroke-width: 1.5; fill: none; pointer-events: none; }
 .ov-rlab { fill: #16161a; fill-opacity: .9; stroke: var(--accent); stroke-width: 1; pointer-events: none; }
+.ov-brush { fill: rgba(224,69,123,.06); stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 4 3; pointer-events: none; }
+.ov-dot { fill: var(--accent); pointer-events: none; }
 .ov-rtxt { fill: #fff; font: 600 12px -apple-system, 'Helvetica Neue', Arial, sans-serif; pointer-events: none; }
 #dims { pointer-events: none; }
 .lib-head { display: grid; gap: 6px; position: sticky; top: -10px; z-index: 2; background: var(--panel); padding: 4px 0 8px; margin-top: -4px; }
@@ -305,6 +308,9 @@ table.chart .cur { background: rgba(224,69,123,.16); color: #fff; }
 #fitCanvas canvas:active { cursor: grabbing; }
 .fit-status { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); background: rgba(22,22,26,.85); color: #fff; padding: 6px 14px; border-radius: 99px; font-size: 12.5px; pointer-events: none; }
 .fit-status[hidden] { display: none; }
+.fit-back { position: absolute; top: 12px; left: 12px; z-index: 2; background: rgba(22,22,26,.82); color: #fff; border: 0; }
+.fit-fail { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #333; text-align: center; padding: 30px; }
+.fit-back:hover { background: rgba(22,22,26,.95); }
 .fit-hint { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; color: #5a5650; font-size: 11.5px; margin: 0; pointer-events: none; }
 details.bm summary { cursor: pointer; color: #c9c9d2; font-size: 12.5px; padding: 3px 0; }
 .bmgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin-top: 6px; }
@@ -340,3 +346,33 @@ details.bm summary { cursor: pointer; color: #c9c9d2; font-size: 12.5px; padding
 .fit-side .epom.ro { grid-template-columns: 1fr 64px 22px; opacity: 0.6; }
 .fit-side .fit-note { font-size: 11px; line-height: 1.4; margin-top: 6px; }
 .fit-side .gname { margin: 0 0 6px; font-size: 12px; }
+.rsbox { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 8px 0; }
+.rsbox.on { padding: 8px; border: 1px solid var(--accent); border-radius: 8px; }
+.rsbox .rsl { display: flex; align-items: center; gap: 8px; width: 100%; }
+.rsbox .rsl input { flex: 1; min-width: 0; }
+.rsbox .fit-note { margin: 0; }
+.ov-lasso { fill: rgba(224,69,123,.12); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 3; pointer-events: none; }
+.ffd label { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
+.ffd .row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.ffd .row label { margin: 0; }
+.ffinfo { margin-top: 6px; }
+label.wash { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+label.wash span { width: 92px; color: var(--muted); }
+label.wash input { flex: 1; min-width: 0; }
+.modal.tut .mbody { padding: 0; }
+iframe.tutorial { width: 100%; height: min(78vh, 900px); border: 0; display: block; background: #fbf9f7; border-radius: 0 0 10px 10px; }
+
+/* garment panel: stitching rows */
+.strow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 30px; gap: 6px; align-items: center; margin: 4px 0; }
+.strow span { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strow span em { color: var(--muted, #999); font-style: normal; }
+.strow select { min-width: 0; width: 100%; }
+.strow input[type=color] { width: 30px; height: 24px; padding: 0; }
+
+/* zoom buttons (page and 3D view) */
+.zoomctl { position: absolute; right: 12px; bottom: 46px; z-index: 3; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 99px; background: rgba(20,20,23,.85); backdrop-filter: blur(8px); box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+.zoomctl button { min-width: 30px; height: 28px; padding: 0 8px; border: 0; border-radius: 99px; background: transparent; color: #f2f2f2; font-size: 16px; line-height: 1; cursor: pointer; }
+.zoomctl button:hover { background: rgba(255,255,255,.14); }
+.zoomctl #zoomPct { font-size: 12px; min-width: 52px; font-variant-numeric: tabular-nums; }
+.zoomctl .fitbtn { font-size: 12px; }
+.fit-zoom { bottom: 40px; }

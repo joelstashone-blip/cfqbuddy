@@ -67,23 +67,27 @@
     let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
     for (const q of poly) { minx = Math.min(minx, q.x); miny = Math.min(miny, q.y); maxx = Math.max(maxx, q.x); maxy = Math.max(maxy, q.y); }
     // non-zero winding: where the drawn sleeve overlaps the body it is still cloth
-    const inside = (x, y) => {
+    // cut-outs: areas taken out of the cloth; their edges are open (not sewn, not hung)
+    const cutPolys = g.children.filter((c) => c.role === 'cut' && c.nodes && c.nodes.length > 2).map((c) => c.nodes.map((nd) => { const q = A.M.apply(c.m, nd); return { x: q.x * cm, y: q.y * cm, sewn: false, pin: false }; }));
+    const pip = (P, x, y) => {
       let w = 0;
-      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-        const a = poly[j], b = poly[i];
+      for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+        const a = P[j], b = P[i];
         if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) w += b.y > a.y ? 1 : -1;
       }
       return w !== 0;
     };
+    const inside = (x, y) => pip(poly, x, y) && !cutPolys.some((P) => pip(P, x, y));
     const nearest = (x, y) => {
       let best = null, bd2 = Infinity;
-      for (let i = 0; i < poly.length; i++) {
-        const a = poly[i], b = poly[(i + 1) % poly.length];
-        const vx = b.x - a.x, vy = b.y - a.y, L2 = vx * vx + vy * vy || 1e-9;
-        const t = Math.max(0, Math.min(1, ((x - a.x) * vx + (y - a.y) * vy) / L2));
-        const px = a.x + vx * t, py = a.y + vy * t, d2 = (px - x) ** 2 + (py - y) ** 2;
-        if (d2 < bd2) { bd2 = d2; best = { x: px, y: py, d: Math.sqrt(d2), sewn: a.sewn, pin: a.pin }; }
-      }
+      for (const P of [poly, ...cutPolys])
+        for (let i = 0; i < P.length; i++) {
+          const a = P[i], b = P[(i + 1) % P.length];
+          const vx = b.x - a.x, vy = b.y - a.y, L2 = vx * vx + vy * vy || 1e-9;
+          const t = Math.max(0, Math.min(1, ((x - a.x) * vx + (y - a.y) * vy) / L2));
+          const px = a.x + vx * t, py = a.y + vy * t, d2 = (px - x) ** 2 + (py - y) ** 2;
+          if (d2 < bd2) { bd2 = d2; best = { x: px, y: py, d: Math.sqrt(d2), sewn: a.sewn, pin: a.pin }; }
+        }
       return best;
     };
     // grid, symmetric about x = 0
@@ -161,6 +165,12 @@
         const nb = nearest(q.x, q.y);
         Object.assign(q, { b: true, sewn: nb.sewn, pin: nb.pin });
       }
+    }
+    // if cutting took away every point the garment hangs from (a strapless top), it hangs from its new top edge
+    if (cutPolys.length && !verts.some((q, i) => used[i] && q.b && q.pin)) {
+      let top = Infinity;
+      verts.forEach((q, i) => { if (used[i] && q.b) top = Math.min(top, q.y); });
+      verts.forEach((q, i) => { if (used[i] && q.b && q.y < top + 2) q.pin = true; });
     }
     const named = {};
     for (const k in G.idx) { const q = nodes[G.idx[k]].p; named[k] = { x: Math.abs(q.x * cm), y: q.y * cm }; }
@@ -454,7 +464,11 @@
     const bx = P.bounds.minx / cm, by = P.bounds.miny / cm, bw = (P.bounds.maxx - P.bounds.minx) / cm, bh = (P.bounds.maxy - P.bounds.miny) / cm;
     const pxPerCm = Math.min(14, 2048 / ((P.bounds.maxx - P.bounds.minx) || 1), 2048 / ((P.bounds.maxy - P.bounds.miny) || 1));
     const W = Math.max(64, Math.round((P.bounds.maxx - P.bounds.minx) * pxPerCm)), H = Math.max(64, Math.round((P.bounds.maxy - P.bounds.miny) * pxPerCm));
-    const kids = front ? g.children : [P.local.bd];
+    // front: the flat and its front effects; back: the plain body, washes and effects painted on the back
+    const back = (c) => c.role === 'wear' && c.wear && c.wear.side === 'back';
+    // front: the flat and its front effects; back: the garment's back view (back neck, back pockets,
+    // yoke, effects painted on the back), so front and back are one garment in 3D
+    const kids = front ? g.children.filter((c) => !back(c) && c.role !== 'back') : Templates.backKids(g.children, g.garment).filter((c) => c.role !== 'cut');
     const r = App.objectsSVG(kids.map((k) => (front ? k : { ...k, stroke: { ...(k.stroke || {}), width: (k.stroke || {}).width * 0.6 } })), { exp: true, pre: 'tx' + (front ? 'f' : 'b') });
     const pad = Math.max(bw, bh) * 0.01;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="${bx - pad} ${by - pad} ${bw + pad * 2} ${bh + pad * 2}" preserveAspectRatio="none"><defs>${r.defs}</defs>${r.body}</svg>`;
@@ -551,15 +565,26 @@
 
   Fit.open = async (focusId) => {
     if (!window.THREE) return UI.toast('3D is not available in this window.');
+    // ⇧⌘F can arrive twice for one press (the Mac menu and the page both hear it): count it once
+    const now = Date.now();
+    if (now - (Fit._last || 0) < 150) return;
+    Fit._last = now;
+    // the 3D view is built once and kept: switching between 2D and 3D picks up where it was left
+    if (Fit._sess) {
+      if (Fit._sess.visible()) return Fit._sess.hide();
+      if (Fit._sess.usable()) return Fit._sess.reopen(focusId);
+      Fit._sess.destroy();
+      Fit._sess = null;
+    }
     const THREE = window.THREE;
-    const m = Fit.settings();
+    let m = Fit.settings();
     let gs = garmentsOnPage();
     const sel = new Set();
     const picked = focusId ? App.garmentOf(focusId) : null;
     if (picked) sel.add(picked.id);
     else App.selObjs().forEach((o) => { const g = App.garmentOf(o.id); if (g) sel.add(g.id); });
     if (!sel.size) gs.slice(0, 2).forEach((g) => sel.add(g.id));
-    const st = { fitmap: false, spin: false, sims: [], building: 0, active: picked ? picked.id : [...sel][0] || null, handles: [], drag: null, settled: false };
+    const st = { fitmap: false, spin: false, reshape: false, distress: false, ghostOn: false, ghost: null, sims: [], building: 0, active: picked ? picked.id : [...sel][0] || null, handles: [], drag: null, settled: false };
     let renderer, scene, camera, controls, clothGroup, handleGroup, raf, M, sideEl;
     const u = () => S.doc.units || 'cm';
     const gById = (id) => gs.find((g) => g.id === id);
@@ -583,6 +608,24 @@
           .join('')}</div>
         <div class="row"><select class="full" data-emat><option value="">No material</option>${cats.map((c) => `<optgroup label="${c}">${Fabrics.materials.filter((x) => x.cat === c).map((x) => `<option value="${x.id}" ${x.id === matId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
         <div class="row"><input type="color" data-ecol value="${col}"><span class="muted">${esc(Fabrics.colorName(col))}</span></div>
+        <div class="rsbox${st.distress ? ' on' : ''}">
+          <button class="mini${st.distress ? ' accent' : ''}" data-edis title="Paint fading, sanding, bleach, whiskers, rips, holes and fraying onto the garment">${st.distress ? '✓ Distress brush on' : 'Distress brush'}</button>
+          ${st.distress ? `<select class="full" data-ewk>${Distress.KINDS.map(([k, n, , tip]) => `<option value="${k}" ${S.wearOpt.kind === k ? 'selected' : ''}>${n} — ${esc(tip)}</option>`).join('')}</select>
+          <label class="rsl">Size <input type="range" min="0.5" max="20" step="0.5" data-ewr value="${App.wearSize(S.wearOpt.kind)}"><output>${Templates.fmt(App.wearSize(S.wearOpt.kind), un)}</output></label>
+          <label class="rsl">Strength <input type="range" min="0.1" max="1" step="0.05" data-ews value="${S.wearOpt.s}"></label>
+          <label class="chk"><input type="checkbox" data-ewsym ${S.wearOpt.sym ? 'checked' : ''}> Mirror</label>
+          <p class="muted fit-note">Paint on the garment to fade, sand, bleach or dirty it; click to stamp whiskers, a rip or a hole; drag along a hem to fray it.</p>` : ''}
+          ${['fade', 'acid', 'grime'].map((k) => `<label class="rsl wash"><span>${{ fade: 'Faded', acid: 'Acid wash', grime: 'Vintage grime' }[k]}</span><input type="range" min="0" max="1" step="0.05" data-ewash="${k}" value="${(G.wash || {})[k] || 0}"></label>`).join('')}
+          ${(G.wear && G.wear.length) || G.wash ? `<button class="mini" data-eunwear>Remove distressing${G.wear && G.wear.length ? ` (${G.wear.length})` : ''}</button>` : ''}
+        </div>
+        <div class="rsbox${st.reshape ? ' on' : ''}">
+          <button class="mini${st.reshape ? ' accent' : ''}" data-ersh title="Drag anywhere on the garment to pull its shape">${st.reshape ? '✓ Reshape brush on' : 'Reshape brush'}</button>
+          ${st.reshape ? `<label class="rsl">Brush <input type="range" min="2" max="30" step="0.5" data-ersr value="${S.reshape.r}"><output>${Templates.fmt(S.reshape.r, un)}</output></label>
+          <label class="chk"><input type="checkbox" data-ersym ${S.reshape.sym ? 'checked' : ''}> Mirror both sides</label>
+          <p class="muted fit-note">Drag on the garment: outwards to widen or flare, inwards to nip in, along it to move an edge. Front and back are cut from the same flat, so both change.</p>` : ''}
+          ${G.cuts && G.cuts.length ? `<button class="mini" data-ecuts title="Put back everything that was cut away">Remove cut-outs (${G.cuts.length})</button>` : ''}
+          ${G.warp && G.warp.length ? `<button class="mini" data-eunwarp title="Remove the free-form reshaping, keep the measurements">Clear reshaping (${G.warp.length})</button>` : ''}
+        </div>
         <div class="row wrap"><button class="mini" data-eundo title="Undo (⌘Z)" ${App.canUndo() ? '' : 'disabled'}>Undo</button><button class="mini" data-eredo title="Redo (⇧⌘Z)" ${App.canRedo() ? '' : 'disabled'}>Redo</button><button class="mini" data-ereset title="Back to the standard ${esc(G.size)} measurements">Reset</button></div>
         <p class="muted fit-note">Changes are made to your design: the flat on the page redraws to match. Drag the pink handles on the garment to change length, sleeves and width.</p>`;
     }
@@ -597,7 +640,23 @@
     }
     /* after any change to the design: record it (undo), redraw the page, re-drape */
     const redrape = A.debounce(() => rebuild(true), 350);
+    /* keep the drape from before a change as a faint ghost, to compare */
+    function captureGhost() {
+      if (!clothGroup || !clothGroup.children.length) return;
+      if (st.ghost) { scene.remove(st.ghost); st.ghost.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
+      st.ghost = new THREE.Group();
+      for (const mm of clothGroup.children) {
+        const gm = new THREE.Mesh(mm.geometry.clone(), new THREE.MeshBasicMaterial({ color: '#e0457b', transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }));
+        gm.renderOrder = 5;
+        st.ghost.add(gm);
+        const edges = new THREE.LineSegments(new THREE.EdgesGeometry(mm.geometry, 30), new THREE.LineBasicMaterial({ color: '#e0457b', transparent: true, opacity: 0.55 }));
+        st.ghost.add(edges);
+      }
+      st.ghost.visible = st.ghostOn;
+      scene.add(st.ghost);
+    }
     function designChanged() {
+      captureGhost();
       S.doc.fit = m;
       App.commit();
       gs = garmentsOnPage();
@@ -608,6 +667,7 @@
     }
     function historyMove(dir) {
       if (!(dir < 0 ? App.canUndo() : App.canRedo())) return UI.toast(dir < 0 ? 'Nothing to undo' : 'Nothing to redo');
+      captureGhost();
       dir < 0 ? App.undo() : App.redo();
       S.doc.fit = m;
       gs = garmentsOnPage();
@@ -717,12 +777,198 @@
       el.style.left = e.clientX - r.left + 16 + 'px';
       el.style.top = e.clientY - r.top - 10 + 'px';
     }
+    /* ---- free-form reshaping on the garment ----
+       The grabbed point is found on the flat (the 3D cloth is cut from it). A drag along the cloth maps
+       back through the triangle under the cursor; a pull out of (or into) the cloth widens (or nips) the
+       flat at the nearest edge. Previewed live, then written to the design as a soft brush pull. */
+    function startReshape(e) {
+      if (!clothGroup) return false;
+      const rc = ray();
+      rc.setFromCamera(pointerNDC(e), camera);
+      const hit = rc.intersectObjects(clothGroup.children, false)[0];
+      if (!hit || !hit.face || !hit.object.userData.gid) return false;
+      const sim = st.sims.find((x) => x.cloth.g.id === hit.object.userData.gid);
+      if (!sim) return false;
+      const c = sim.cloth, P = c.P, mesh = hit.object, pa = mesh.geometry.attributes.position;
+      const V = (i) => new THREE.Vector3().fromBufferAttribute(pa, i);
+      const { a, b, c: cc } = hit.face;
+      const A3 = V(a), B3 = V(b), C3 = V(cc);
+      const bary = new THREE.Triangle(A3, B3, C3).getBarycoord(hit.point, new THREE.Vector3());
+      const fa = P.verts[a], fb = P.verts[b], fc = P.verts[cc];
+      const fp = { x: fa.x * bary.x + fb.x * bary.y + fc.x * bary.z, y: fa.y * bary.x + fb.y * bary.y + fc.y * bary.z };
+      // triangle frame: 3D edges and the matching flat edges
+      const e1 = B3.clone().sub(A3), e2 = C3.clone().sub(A3);
+      const f1 = { x: fb.x - fa.x, y: fb.y - fa.y }, f2 = { x: fc.x - fa.x, y: fc.y - fa.y };
+      const n = e1.clone().cross(e2).normalize();
+      // which way is "out" on this side of the garment: the majority of its faces point away from the body's axis
+      const idx = mesh.geometry.index.array;
+      let vote = 0;
+      for (let t = 0; t < idx.length; t += 3 * 7) {
+        const p0 = V(idx[t]), p1 = V(idx[t + 1]), p2 = V(idx[t + 2]);
+        const nn = p1.clone().sub(p0).cross(p2.clone().sub(p0));
+        vote += Math.sign(nn.x * p0.x + nn.z * p0.z);
+      }
+      if (vote < 0) n.negate();
+      // outward direction on the flat: away from the mass of cloth around the point (zero deep inside)
+      const R = 5;
+      let mx = 0, my = 0, k = 0;
+      for (const v of P.verts) { const dx = v.x - fp.x, dy = v.y - fp.y; if (dx * dx + dy * dy < R * R) { mx += dx; my += dy; k++; } }
+      let ox = k ? -mx / k / (R * 0.45) : 0, oy = k ? -my / k / (R * 0.45) : 0;
+      const ol = Math.hypot(ox, oy);
+      if (ol > 1) { ox /= ol; oy /= ol; }
+      // brush weights on the flat (shared by front and back), mirrored across the centre line if on
+      const meshes = clothGroup.children.filter((o) => o.userData.gid === c.g.id);
+      const base = meshes.map((o) => o.geometry.attributes.position.array.slice());
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), hit.point);
+      st.rs = { c, g: c.g, fp, e1, e2, f1, f2, n, ox, oy, meshes, base, plane, p0: hit.point.clone(), fd: { x: 0, y: 0 } };
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(1.1, 16, 12), new THREE.MeshBasicMaterial({ color: '#e0457b', depthTest: false }));
+      dot.renderOrder = 1001;
+      dot.position.copy(hit.point);
+      handleGroup.add(dot);
+      st.rs.dot = dot;
+      return true;
+    }
+    function moveReshape(e) {
+      const D = st.rs;
+      const rc = ray();
+      rc.setFromCamera(pointerNDC(e), camera);
+      const q = rc.ray.intersectPlane(D.plane, new THREE.Vector3());
+      if (!q) return;
+      const w = q.clone().sub(D.p0);
+      // along the cloth: solve w ≈ α·e1 + β·e2, then the flat moves by α·f1 + β·f2
+      const wn = w.dot(D.n), wt = w.clone().addScaledVector(D.n, -wn);
+      const a11 = D.e1.dot(D.e1), a12 = D.e1.dot(D.e2), a22 = D.e2.dot(D.e2), det = a11 * a22 - a12 * a12 || 1e-9;
+      const b1 = wt.dot(D.e1), b2 = wt.dot(D.e2);
+      const al = (a22 * b1 - a12 * b2) / det, be = (a11 * b2 - a12 * b1) / det;
+      let fx = al * D.f1.x + be * D.f2.x, fy = al * D.f1.y + be * D.f2.y;
+      // out of / into the cloth: widen or nip at the nearest edge
+      fx += wn * D.ox; fy += wn * D.oy;
+      const L = Math.hypot(fx, fy), cap = 40;
+      if (L > cap) { fx *= cap / L; fy *= cap / L; }
+      D.fd = { x: fx, y: fy };
+      // live preview: move the cloth under the brush with the cursor (mirrored if on)
+      const op = { cx: D.fp.x, cy: D.fp.y, dx: 1, dy: 0, r: Math.max(S.reshape.r, Math.hypot(fx, fy) / 0.55), sym: false };
+      const verts = D.c.P.verts, nv = verts.length;
+      const wts = new Float32Array(nv), wtm = new Float32Array(nv);
+      for (let i = 0; i < nv; i++) {
+        const v = verts[i];
+        const t1 = ((v.x - op.cx) ** 2 + (v.y - op.cy) ** 2) / (op.r * op.r), t2 = ((v.x + op.cx) ** 2 + (v.y - op.cy) ** 2) / (op.r * op.r);
+        let w1 = t1 < 1 ? (1 - t1) ** 2 : 0, w2 = S.reshape.sym && t2 < 1 ? (1 - t2) ** 2 : 0;
+        const kk = Math.max(1, w1 + w2);
+        wts[i] = w1 / kk; wtm[i] = w2 / kk;
+      }
+      D.meshes.forEach((mesh, mi) => {
+        const arr = mesh.geometry.attributes.position.array, b0 = D.base[mi];
+        for (let i = 0; i < nv; i++) {
+          arr[i * 3] = b0[i * 3] + w.x * wts[i] - w.x * wtm[i];
+          arr[i * 3 + 1] = b0[i * 3 + 1] + w.y * (wts[i] + wtm[i]);
+          arr[i * 3 + 2] = b0[i * 3 + 2] + w.z * (wts[i] + wtm[i]);
+        }
+        mesh.geometry.attributes.position.needsUpdate = true;
+        mesh.geometry.computeVertexNormals();
+      });
+      D.dot.position.copy(q);
+      tip(`Reshape ${Templates.fmt(Math.hypot(fx, fy), u())}${S.reshape.sym ? ' · mirrored' : ''}`, e);
+    }
+    function endReshape() {
+      const D = st.rs;
+      st.rs = null;
+      controls.enabled = true;
+      tip('');
+      handleGroup.remove(D.dot);
+      D.dot.geometry.dispose();
+      if (Math.hypot(D.fd.x, D.fd.y) < 0.3) {
+        D.meshes.forEach((mesh, mi) => { mesh.geometry.attributes.position.array.set(D.base[mi]); mesh.geometry.attributes.position.needsUpdate = true; mesh.geometry.computeVertexNormals(); });
+        return;
+      }
+      st.active = D.g.id;
+      if (App.reshape(D.g, App.makePull(D.g, D.fp.x, D.fp.y, D.fd.x, D.fd.y, S.reshape.r, S.reshape.sym))) designChanged();
+    }
+    /* ---- distress brush: paint effects onto the flat through the cloth under the cursor ---- */
+    function flatHit(e, gid) {
+      const rc = ray();
+      rc.setFromCamera(pointerNDC(e), camera);
+      const objs = clothGroup.children.filter((o) => !gid || o.userData.gid === gid);
+      const hit = rc.intersectObjects(objs, false)[0];
+      if (!hit || !hit.face || !hit.object.userData.gid) return null;
+      const sim = st.sims.find((x) => x.cloth.g.id === hit.object.userData.gid);
+      if (!sim) return null;
+      const P = sim.cloth.P, pa = hit.object.geometry.attributes.position;
+      const V = (i) => new THREE.Vector3().fromBufferAttribute(pa, i);
+      const { a, b, c } = hit.face;
+      const bary = new THREE.Triangle(V(a), V(b), V(c)).getBarycoord(hit.point, new THREE.Vector3());
+      const fa = P.verts[a], fb = P.verts[b], fc = P.verts[c];
+      return { sim, side: hit.object.userData.s === 1 ? 'back' : 'front', point: hit.point, fp: { x: fa.x * bary.x + fb.x * bary.y + fc.x * bary.z, y: fa.y * bary.x + fb.y * bary.y + fc.y * bary.z } };
+    }
+    function startPaint(e) {
+      if (!clothGroup) return false;
+      const h = flatHit(e);
+      if (!h) return false;
+      st.paint = { g: h.sim.cloth.g, side: h.side, pts: [h.fp], dots: [] };
+      paintDot(h.point);
+      return true;
+    }
+    function paintDot(p) {
+      const d = new THREE.Mesh(new THREE.SphereGeometry(0.6, 10, 8), new THREE.MeshBasicMaterial({ color: '#e0457b', depthTest: false, transparent: true, opacity: 0.8 }));
+      d.renderOrder = 1001;
+      d.position.copy(p);
+      handleGroup.add(d);
+      st.paint.dots.push(d);
+    }
+    function movePaint(e) {
+      const D = st.paint, h = flatHit(e, D.g.id);
+      if (!h) return;
+      const l = D.pts[D.pts.length - 1];
+      if (Math.hypot(h.fp.x - l.x, h.fp.y - l.y) < 0.4) return;
+      D.pts.push(h.fp);
+      paintDot(h.point);
+    }
+    async function endPaint() {
+      const D = st.paint;
+      st.paint = null;
+      controls.enabled = true;
+      D.dots.forEach((d) => { handleGroup.remove(d); d.geometry.dispose(); d.material.dispose(); });
+      st.active = D.g.id;
+      const kind = App.wearStroke(D.g, D.pts, D.side);
+      if (kind === 'none') return;
+      if (kind === 'hole') return designChanged();
+      App.commit();
+      refreshSide();
+      retexture(D.g);
+    }
+    /* repaint a garment's cloth from its flat without draping it again */
+    async function retexture(g) {
+      for (const sim of st.sims) {
+        if (sim.cloth.g.id !== g.id) continue;
+        const [tf, tb] = await Promise.all([panelTexture(THREE, g, sim.cloth.P, true), panelTexture(THREE, g, sim.cloth.P, false)]);
+        sim.meshes.forEach((mesh) => {
+          const tx = mesh.userData.s === 0 ? tf : tb, old = mesh.material.map;
+          mesh.material.map = tx.tex;
+          mesh.material.needsUpdate = true;
+          if (old) old.dispose();
+        });
+      }
+    }
     function bindStage() {
       const cv = renderer.domElement;
       let down = null;
       cv.addEventListener('pointerdown', (e) => {
         down = { x: e.clientX, y: e.clientY };
         const h = e.button === 0 && hitHandle(e);
+        if (!h && e.button === 0 && st.distress && startPaint(e)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          controls.enabled = false;
+          cv.setPointerCapture(e.pointerId);
+          return;
+        }
+        if (!h && e.button === 0 && st.reshape && startReshape(e)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          controls.enabled = false;
+          cv.setPointerCapture(e.pointerId);
+          return;
+        }
         if (!h) return;
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -732,8 +978,10 @@
         st.drag = { h, x: e.clientX, y: e.clientY, dir: { x: (s1.x - s0.x) / 10, y: (s1.y - s0.y) / 10 }, d: 0 };
       }, true);
       cv.addEventListener('pointermove', (e) => {
+        if (st.rs) return moveReshape(e);
+        if (st.paint) return movePaint(e);
         const D = st.drag;
-        if (!D) { cv.style.cursor = hitHandle(e) ? 'grab' : ''; return; }
+        if (!D) { cv.style.cursor = hitHandle(e) ? 'grab' : st.reshape || st.distress ? 'crosshair' : ''; return; }
         cv.style.cursor = 'grabbing';
         const L2 = D.dir.x ** 2 + D.dir.y ** 2 || 1;
         const d = ((e.clientX - D.x) * D.dir.x + (e.clientY - D.y) * D.dir.y) / L2;
@@ -751,6 +999,8 @@
         tip(`${D.h.label}: ${Templates.fmt(D.h.value, u())} → ${Templates.fmt(nv, u())}`, e);
       });
       const end = (e) => {
+        if (st.rs) return endReshape();
+        if (st.paint) return endPaint();
         const D = st.drag;
         if (D) {
           st.drag = null;
@@ -793,21 +1043,45 @@
       <section><h5>Fit</h5><div id="fitReport"></div></section>
       <section><h5>View</h5>
         <div class="row wrap"><button class="mini" data-view="front">Front</button><button class="mini" data-view="three">¾</button><button class="mini" data-view="side">Side</button><button class="mini" data-view="back">Back</button></div>
-        <div class="row wrap"><label class="chk"><input type="checkbox" data-opt="spin"> Turntable</label><label class="chk"><input type="checkbox" data-opt="fitmap"> Fit map</label></div>
+        <div class="row wrap"><label class="chk"><input type="checkbox" data-opt="spin"> Turntable</label><label class="chk"><input type="checkbox" data-opt="fitmap" ${st.fitmap ? 'checked' : ''}> Fit map</label><label class="chk" title="After a change, show the shape from before as a pink outline"><input type="checkbox" data-opt="ghostOn" ${st.ghostOn ? 'checked' : ''}> Show previous shape</label></div>
         <p class="muted" id="fitLegend" hidden><span class="fm loose"></span> loose <span class="fm ok"></span> relaxed <span class="fm snug"></span> snug <span class="fm tight"></span> tight</p></section>
       <section><h5>Use it</h5><div class="row wrap"><button class="mini accent" data-act="redrape">Drape again</button><button class="mini" data-act="snap">Add image to page</button><button class="mini" data-act="png">Download image</button></div></section>`;
 
-    const body = `<div class="fit3d-wrap"><aside class="fit-side" id="fitSide">${side()}</aside><div class="fit-stage"><div id="fitCanvas"></div><div class="fit-status" id="fitStatus">Building…</div><div class="fit-tip" id="fitTip" hidden></div><p class="fit-hint">Click a garment to edit it · drag the pink handles to change it · drag elsewhere to turn · scroll to zoom</p></div></div>`;
+    const body = `<div class="fit3d-wrap"><aside class="fit-side" id="fitSide">${side()}</aside><div class="fit-stage"><div id="fitCanvas"></div><button class="pill fit-back" data-back2d title="Back to the flat drawing (⇧⌘F). The 3D view stays as it is for next time.">← 2D</button><div class="zoomctl fit-zoom" role="group" aria-label="Zoom"><button data-z3="out" title="Zoom out (or scroll)" aria-label="Zoom out">−</button><button data-z3="in" title="Zoom in (or scroll)" aria-label="Zoom in">+</button><button data-z3="fit" class="fitbtn" title="Frame the garments again">Fit</button></div><div class="fit-status" id="fitStatus">Building…</div><div class="fit-tip" id="fitTip" hidden></div><p class="fit-hint" id="fitHint">Click a garment to edit it · drag the pink handles to change it · drag elsewhere to turn · scroll to zoom</p></div></div>`;
 
     UI._onModal = (w) => {
       UI._onModal = null;
       const host = $('#fitCanvas', w);
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+      st.w = w;
+      $('[data-back2d]', w).addEventListener('click', () => w._close(null));
+      // zoom buttons: move the camera nearer or further, keeping what it looks at
+      $('.fit-zoom', w).addEventListener('click', (e) => {
+        const z = e.target.closest('[data-z3]');
+        if (!z || !renderer) return;
+        if (z.dataset.z3 === 'fit') return setView(st.view || 'three');
+        const k = z.dataset.z3 === 'in' ? 0.8 : 1.25;
+        const off = camera.position.clone().sub(controls.target);
+        const d = A.clamp(off.length() * k, controls.minDistance, controls.maxDistance);
+        camera.position.copy(controls.target).add(off.setLength(d));
+        controls.update();
+      });
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+      } catch (e) {
+        // the graphics could not start (often after the graphics chip reset): say so and offer a fresh start
+        st.lost = true;
+        status('');
+        host.innerHTML = `<div class="fit-fail"><p><b>The 3D view could not start the graphics.</b></p><p class="muted">This happens now and then after the Mac's graphics chip resets. Your design is safe.</p><button class="btn primary" data-retry3d>Try again</button></div>`;
+        $('[data-retry3d]', w).addEventListener('click', () => { w._close(null); setTimeout(() => Fit.open(focusId), 60); });
+        return;
+      }
       renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.05;
       host.appendChild(renderer.domElement);
+      // if the graphics card resets, the next switch to 3D starts a fresh view
+      renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); st.lost = true; status('The graphics were reset. Switch to 2D and back to see the garments again.'); });
       scene = new THREE.Scene();
       camera = new THREE.PerspectiveCamera(28, 1, 5, 5000);
       controls = new THREE.OrbitControls(camera, renderer.domElement);
@@ -846,24 +1120,29 @@
       const ro = new ResizeObserver(resize);
       ro.observe(host);
       resize();
-      st.cleanup = () => { ro.disconnect(); cancelAnimationFrame(raf); renderer.dispose(); scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((mm) => { if (mm.map) mm.map.dispose(); mm.dispose(); }); }); };
+      st.cleanup = () => { ro.disconnect(); cancelAnimationFrame(raf); raf = 0; renderer.dispose(); renderer.forceContextLoss(); scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((mm) => { if (mm.map) mm.map.dispose(); mm.dispose(); }); }); };
       rebuild(true);
       setView('three');
       loop();
       bindSide(w);
       bindStage();
       // read-only peek used by automated checks
-      Fit._live = { handles: () => { const r = renderer.domElement.getBoundingClientRect(); return st.handles.map((h) => { const p = screenOf(h.home); return { label: h.label, value: h.value, x: r.left + p.x, y: r.top + p.y }; }); }, active: () => st.active, settled: () => st.settled, look: (y, d, a = 0) => { controls.target.set(0, y, 0); camera.position.set(Math.sin(a) * d, y, Math.cos(a) * d); controls.update(); } };
+      Fit._live = { handles: () => { const r = renderer.domElement.getBoundingClientRect(); return st.handles.map((h) => { const p = screenOf(h.home); return { label: h.label, value: h.value, x: r.left + p.x, y: r.top + p.y }; }); }, active: () => st.active, settled: () => st.settled, flatPoint: (fx, fy, side = -1) => { const sim = st.sims.find((x) => x.cloth.g.id === st.active) || st.sims[0]; if (!sim) return null; const P = sim.cloth.P; let bi = 0, bd = Infinity; P.verts.forEach((v, i) => { const d = (v.x - fx) ** 2 + (v.y - fy) ** 2; if (d < bd) { bd = d; bi = i; } }); const at = (sd) => { const o = sd * P.verts.length * 3; return new THREE.Vector3(sim.cloth.pos[o + bi * 3], sim.cloth.pos[o + bi * 3 + 1], sim.cloth.pos[o + bi * 3 + 2]); }; const p3 = side >= 0 ? at(side) : [at(0), at(1)].sort((m, n) => m.distanceTo(camera.position) - n.distanceTo(camera.position))[0]; const r = renderer.domElement.getBoundingClientRect(), q = screenOf(p3); return { x: r.left + q.x, y: r.top + q.y, v: P.verts[bi] }; }, look: (y, d, a = 0) => { controls.target.set(0, y, 0); camera.position.set(Math.sin(a) * d, y, Math.cos(a) * d); controls.update(); } };
       const keys = (e) => {
-        if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z' || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+        if (!(e.metaKey || e.ctrlKey)) return;
+        // ⇧⌘F goes back to 2D, as it came
+        if (e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); if (Date.now() - (Fit._last || 0) < 150) return; Fit._last = Date.now(); return w._close(null); }
+        if (e.key.toLowerCase() !== 'z' || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
         e.preventDefault(); e.stopPropagation();
         historyMove(e.shiftKey ? 1 : -1);
       };
+      st.keys = keys;
       document.addEventListener('keydown', keys, true);
       const c0 = st.cleanup;
       st.cleanup = () => { document.removeEventListener('keydown', keys, true); c0(); };
     };
 
+    const hint = () => { const el = document.getElementById('fitHint'); if (el) el.textContent = st.distress ? 'Distress: paint on the garment · click to stamp · drag the background to turn · scroll to zoom' : st.reshape ? 'Reshape: drag on the garment to pull its shape · drag the background to turn · scroll to zoom' : 'Click a garment to edit it · drag the pink handles to change it · drag elsewhere to turn · scroll to zoom'; };
     const status = (t) => { const s = document.getElementById('fitStatus'); if (s) { s.textContent = t; s.hidden = !t; } };
 
     function setView(v) {
@@ -1022,9 +1301,16 @@
         if (t.dataset.eact != null) { if (commit) { st.active = t.value; S.sel = [t.value]; refreshSide(); placeHandles(); flash(t.value); } return; }
         if (g && t.dataset.epom != null) { if (commit && setPom(g, +t.dataset.epom, Templates.fromUnits(+t.value, u()))) designChanged(); return; }
         if (g && t.dataset.esize != null) { if (commit) { g.garment.size = t.value; App.regenGarment(g); designChanged(); } return; }
+        if (t.dataset.ewr != null) { S.wearOpt.sizes[S.wearOpt.kind] = +t.value; const o = t.parentElement.querySelector('output'); if (o) o.textContent = Templates.fmt(+t.value, u()); return; }
+        if (t.dataset.ews != null) { S.wearOpt.s = +t.value; return; }
+        if (t.dataset.ewsym != null) { S.wearOpt.sym = t.checked; return; }
+        if (t.dataset.ewk != null) { if (commit) { S.wearOpt.kind = t.value; refreshSide(); } return; }
+        if (g && t.dataset.ewash != null) { App.setWash(g, t.dataset.ewash, +t.value); if (commit) { App.commit(); retexture(g); } return; }
+        if (t.dataset.ersr != null) { S.reshape.r = +t.value; const o = t.parentElement.querySelector('output'); if (o) o.textContent = Templates.fmt(+t.value, u()); return; }
+        if (t.dataset.ersym != null) { S.reshape.sym = t.checked; return; }
         if (g && t.dataset.emat != null) { if (commit) { setMaterial(g, t.value); designChanged(); } return; }
         if (g && t.dataset.ecol != null) { if (commit) { setMaterial(g, Fit.behaviour(g, S.doc).mat ? Fit.behaviour(g, S.doc).mat.id : '', t.value); designChanged(); } return; }
-        if (t.dataset.opt) { st[t.dataset.opt] = t.checked; if (t.dataset.opt === 'fitmap') { st.sims.forEach(pushPositions); $('#fitLegend', w).hidden = !t.checked; } return; }
+        if (t.dataset.opt) { st[t.dataset.opt] = t.checked; if (t.dataset.opt === 'ghostOn') { if (st.ghost) st.ghost.visible = t.checked; else if (t.checked) UI.toast('Make a change and the shape from before appears here to compare.'); return; } if (t.dataset.opt === 'fitmap') { st.sims.forEach(pushPositions); $('#fitLegend', w).hidden = !t.checked; } return; }
         const r = handleBodyInput(m, t, commit);
         if (!r) return;
         S.dirty = true;
@@ -1044,6 +1330,11 @@
           return;
         }
         if (g && b.dataset.ereset != null) { g.garment.adj = {}; App.regenGarment(g); return designChanged(); }
+        if (b.dataset.ersh != null) { st.reshape = !st.reshape; if (st.reshape) st.distress = false; refreshSide(); hint(); return; }
+        if (b.dataset.edis != null) { st.distress = !st.distress; if (st.distress) st.reshape = false; refreshSide(); hint(); return; }
+        if (g && b.dataset.eunwear != null) { const holes = (g.garment.wear || []).some((w) => w.kind === 'holering'); if (App.clearWear(g)) { if (holes) designChanged(); else { App.commit(); refreshSide(); retexture(g); } } return; }
+        if (g && b.dataset.eunwarp != null) { if (App.clearReshape(g)) designChanged(); return; }
+        if (g && b.dataset.ecuts != null) { if (App.clearCuts(g)) designChanged(); return; }
         if (b.dataset.eundo != null) return historyMove(-1);
         if (b.dataset.eredo != null) return historyMove(1);
         const r = handleBodyClick(m, b);
@@ -1067,10 +1358,55 @@
       });
     }
 
+    /* ---- switching between 2D and 3D ---- */
+    const doc0 = S.doc;
+    // everything the drape depends on: when this is unchanged, the 3D view is still right
+    const sigOf = () => {
+      try {
+        return JSON.stringify([m, [...sel].sort(), [...sel].sort().map((id) => { const g = gById(id); if (!g) return null; const b = Fit.behaviour(g, S.doc); return [g, b.fab || null, b.mat ? b.mat.id : null]; })]);
+      } catch (e) { return String(Math.random()); }
+    };
+    function pause() {
+      if (!renderer) return;
+      cancelAnimationFrame(raf); raf = 0;
+      if (st.keys) document.removeEventListener('keydown', st.keys, true);
+      st.drag = null;
+      gs = garmentsOnPage();
+      st.sig = sigOf();
+      App.commit();
+    }
+    function resume(focusId) {
+      m = Fit.settings();
+      gs = garmentsOnPage();
+      for (const id of [...sel]) if (!gById(id)) sel.delete(id);
+      // what was picked in 2D comes into view too
+      const picked = focusId ? App.garmentOf(focusId) : null;
+      const chosen = picked ? [picked] : App.selObjs().map((o) => App.garmentOf(o.id)).filter(Boolean);
+      chosen.forEach((g) => sel.add(g.id));
+      if (chosen.length) st.active = chosen[0].id;
+      if (!sel.size) gs.slice(0, 2).forEach((g) => sel.add(g.id));
+      if (sigOf() !== st.sig) {
+        // changed in 2D: drape again, with the shape from before as the ghost
+        captureGhost();
+        rebuild(true);
+      } else {
+        // nothing changed: same drape, same camera; just point at the page's current objects
+        for (const s2 of st.sims) { const g = gById(s2.cloth.g.id); if (g) s2.cloth.g = g; }
+      }
+      refreshSide();
+      hint();
+      if (st.keys) document.addEventListener('keydown', st.keys, true);
+      if (!raf) loop();
+    }
+    Fit._sess = {
+      visible: () => !!(st.w && st.w.isConnected),
+      usable: () => !!st.w && !st.lost && S.doc === doc0,
+      hide: () => st.w && st.w._close(null),
+      reopen: async (fid) => { resume(fid); await st.w._reopen(); pause(); },
+      destroy: () => { st.building++; if (st.cleanup) st.cleanup(); if (st.w) st.w.remove(); },
+    };
     await UI.modal('3D viewer', body, [], 'xl fit3d');
-    st.building++;
-    if (st.cleanup) st.cleanup();
-    App.commit();
+    pause();
   };
 
   /* ================= 2D figure from measurements ================= */

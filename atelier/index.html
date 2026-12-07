@@ -27,6 +27,12 @@
       <svg id="stage" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"></svg>
       <textarea id="textEditor" hidden spellcheck="false"></textarea>
       <div id="pagebar"></div>
+      <div id="zoomctl" class="zoomctl" role="group" aria-label="Zoom">
+        <button data-cmd="zoomOut" title="Zoom out (⌘−)" aria-label="Zoom out">−</button>
+        <button id="zoomPct" data-cmd="actual" title="Actual size, 100% (⌘1)">100%</button>
+        <button data-cmd="zoomIn" title="Zoom in (⌘+)" aria-label="Zoom in">+</button>
+        <button data-cmd="fit" class="fitbtn" title="Fit the page in the window (⌘0)">Fit</button>
+      </div>
     </section>
     <aside id="panels">
       <div class="panel top">
@@ -61,6 +67,8 @@
 <script src="js/templates.js"></script>
 <script src="js/storage.js"></script>
 <script src="js/app.js"></script>
+<script src="js/freeform.js"></script>
+<script src="js/distress.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/techpack.js"></script>
 <script src="vendor/three.min.js"></script>
